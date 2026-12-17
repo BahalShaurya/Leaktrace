@@ -88,6 +88,12 @@ def estimate_skew(gray, max_angle=45.0):
     fine = np.arange(a0 - 1.0, a0 + 1.01, 0.2)
     return float(fine[int(np.argmax([score(a) for a in fine]))])
 
+def sharpness(gray):
+    """How crisp the edges are: fine detail relative to overall edge strength, after light smoothing so that noise does not count as detail."""
+    g = cv2.GaussianBlur(gray.astype(np.float32), (0, 0), 1.0); gx, gy = cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)
+    m = np.hypot(gx, gy); edge = m > np.percentile(m, 95)
+    return float(np.abs(cv2.Laplacian(g, cv2.CV_32F))[edge].mean() / max(m[edge].mean(), 1e-6))
+
 def rotate_expand(img, angle):
     h, w = img.shape[:2]; M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
     c, s_ = abs(M[0, 0]), abs(M[0, 1]); nw, nh = int(h * s_ + w * c), int(h * c + w * s_)
