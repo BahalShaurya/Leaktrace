@@ -306,5 +306,8 @@ paths in common/paper_import.py. Fixed: scanned PDF pages render at most
 12 million pixels (dpi lowered for oversized pages) and Tesseract has a
 60 s limit per page; document.xml must be UTF-8 and the DTD/entity check
 runs on the same decoded text that is parsed; join() is linear and a paper
-is capped at 5,000 lines. New test covers a UTF-16 hidden DTD, a 100-inch
-page and the line cap. test_paper_import + test_security: 47 passed.
+is capped at 5,000 lines. A follow-up review noted the 1 dpi floor could
+still exceed the budget on a giant page: pages with an invalid size, or that
+would need under 100 dpi to fit 12 MP (over ~34 x 34 inches), are now
+refused. Tests cover a UTF-16 hidden DTD, a 30-inch page within budget, a
+200-inch page refused and the line cap. test_paper_import + test_security: 47 passed.
