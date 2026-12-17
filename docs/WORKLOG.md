@@ -298,3 +298,13 @@ handwriting timeouts, then it passed end to end (West, 31/32 choices).
 Full pytest 109 passed (.venv/claude-suite2.log). Desktop self-test passed.
 Owner asked to commit to github.com/BahalShaurya/Leaktrace: committed on
 upgrade/secure-layered and pushed that branch only; main not touched.
+
+## 17 December 2026 · Paper import hardening (Claude)
+
+An automated security review of d46e41b flagged three denial-of-service
+paths in common/paper_import.py. Fixed: scanned PDF pages render at most
+12 million pixels (dpi lowered for oversized pages) and Tesseract has a
+60 s limit per page; document.xml must be UTF-8 and the DTD/entity check
+runs on the same decoded text that is parsed; join() is linear and a paper
+is capped at 5,000 lines. New test covers a UTF-16 hidden DTD, a 100-inch
+page and the line cap. test_paper_import + test_security: 47 passed.
