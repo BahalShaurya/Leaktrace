@@ -1,0 +1,12 @@
+{
+  "name": "leaktrace-desktop",
+  "productName": "LeakTrace",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build": "node package.cjs"
+  },
+  "devDependencies": { "electron": "43.3.0" }
+}

@@ -17,12 +17,14 @@ from common.config import DEFAULT_ALPHA
 from common.keys import SignBank, word_offsets, derive_key
 from embed.typeset import render, rasterise, to_image_pdf, FONTS
 from decode.pipeline import Decoder
+from decode.handwriting import transcribe
 from decode.overlay import draw_overlay, NOTICE
-from api import auth, audit, report, layers, issued
+from api import auth, audit, report, layers, issued, classroom
 from common.wording import code, compile_plan, preflight
 from embed.layered import check_layout
 
 app = FastAPI(title="LeakTrace", description="Exam-paper leak attribution. " + NOTICE, docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(classroom.router)
 DATA = os.environ.get("LEAKTRACE_DATA", "outputs/cases")
 os.makedirs(DATA, exist_ok=True)
 ALPHA = float(os.environ.get("LEAKTRACE_ALPHA", DEFAULT_ALPHA))      # fixed by the operator, never by the person investigating
@@ -263,6 +265,26 @@ def read_photo(raw: bytes):
     img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
     if img is None: raise HTTPException(400, "could not read the image")
     return img
+
+_HANDWRITING_SLOT = threading.Semaphore(1)
+
+
+@app.post("/api/handwriting")
+def handwriting(photo: UploadFile = File(...), me=Depends(auth.need("investigator"))):
+    raw = read_upload(photo, MAX_PHOTO, "photo")
+    with _HANDWRITING_SLOT:
+        img = read_photo(raw)
+        if min(img.shape[:2]) < 64:
+            raise HTTPException(400, "Use an upright photo showing the page.")
+        try:
+            lines = transcribe(img)
+        except (FileNotFoundError, ImportError) as exc:
+            raise HTTPException(503, "Install local handwriting models and ONNX Runtime.") from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+    log(me["user"], "handwriting", sha256=hashlib.sha256(raw).hexdigest(), lines=len(lines))
+    return dict(lines=lines)
+
 
 def _plain(v):
     if isinstance(v, (np.floating, np.integer)): return v.item()

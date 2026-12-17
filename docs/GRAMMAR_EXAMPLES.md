@@ -1,4 +1,8 @@
 # Automatic grammar examples
+> **17 December 2026 · Work in progress.** Read [the current handoff](../HANDOFF.md)
+> and [classroom notes](CLASSROOM.md) before using this earlier release guide.
+> The new multi-centre wording rule requires full agreement on readable
+> choices. Electron and handwriting UI integration is unfinished.
 
 These drafts come from the two bundled mock papers. The examples have not been reviewed by a subject teacher. The first tables show the primary choice. [Additional readings](#additional-readings) show the second edit and combined versions for eligible questions. A question left alone still receives the spacing marks.
 
