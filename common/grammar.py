@@ -133,3 +133,34 @@ def suggest(question, lang):
     if abs(len(result.split()) - len(question.split())) > min(4, len(question.split()) // 3):
         return None, "Reading length would change too much"
     return result, None
+
+
+def secondary(question, primary, lang):
+    """Apply the same independent instruction edit to both primary readings."""
+    if lang == "hi":
+        # Use the other polite imperative only on the final instruction.
+        verbs = {"कीजिए": "करें", "दीजिए": "दें", "बताइए": "बताएँ",
+                 "लिखिए": "लिखें", "समझाइए": "समझाएँ"}
+        pattern = re.compile(r" (" + "|".join(verbs) + r")(?=।?\s*(?:\[[^\]]+\]\s*)*$)")
+        def edit(text):
+            return pattern.sub(lambda m: " " + verbs[m[1]], text)
+    else:
+        # Change the task form of the first command while retaining its object.
+        verb, _, obj = question.partition(" ")
+        if verb in NOUN and re.match(r"(?:the|a|an|two|three|four|five|any) ", obj):
+            old, new = verb + " ", NOUN[verb] + " "
+        elif verb == "Calculate":
+            old, new = "Calculate ", "Compute "
+        elif verb in ("Distinguish", "Differentiate"):
+            other = "Differentiate" if verb == "Distinguish" else "Distinguish"
+            old, new = verb + " between ", other + " between "
+        elif " Find the " in question:
+            old, new = " Find the ", " Determine the "
+        else:
+            return None
+
+        def edit(text):
+            return text.replace(old, new, 1)
+
+    variants = [edit(question), edit(primary)]
+    return variants if len({question, primary, *variants}) == 4 else None

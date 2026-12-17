@@ -4,33 +4,59 @@ import numpy as np, cv2
 from common.config import RASTER_SCALE as S, DEFAULT_ALPHA
 from common.keys import SignBank
 from embed.typeset import render, rasterise
-from decode import locate, measure, score
+from decode import locate, measure, restore, score
 
 _LANG = {"en": "eng", "hi": "hin+eng"}
 
-def read_photo(img, layout, lang=None, ocr_scales=(1.5,), deskew=False):
-    """Locate words once so wording and spacing see the same orientation."""
+def read_photo(img, layout, lang=None, ocr_scales=(1.5,), deskew=False, enhance=True):
+    """Choose preprocessing by matching paper words, before any centre scoring."""
     t0 = time.time()
     g = locate.to_gray(img)
     norm = locate.flatten_illumination(g)
-    res = dict(accept=False, reason=None, ranking=[], timing={})
-    if deskew:                                   # v2: undo large in-plane rotation before OCR
-        ang = locate.estimate_skew(norm)
+    res = dict(accept=False, reason=None, ranking=[], timing={}, recovery="original")
+    ang = locate.estimate_skew(norm) if deskew else 0
+    if deskew:
         res["skew_deg"] = ang
-        if abs(ang) > 2.0:
-            norm = locate.rotate_expand(norm, ang)
+
+    def orient(image):
+        return locate.rotate_expand(image, ang) if abs(ang) > 2.0 else image
+
+    norm = orient(norm)
     lang = lang or _LANG[layout.get("lang", "en")]
-    best_all = (0, [], [], 0, norm)           # (n_pairs, ocr, pairs, rotation k, image)
-    for k in (0, 1, 3, 2):                    # upright first; 90 / 270 / 180 degree rotations only if upright found (almost) nothing
-        im_k = norm if k == 0 else np.ascontiguousarray(np.rot90(norm, k))
-        for sc in (ocr_scales if k == 0 else ocr_scales[:1]):   # v2: retry OCR at larger scales for small / blurred text
-            ocr_ = locate.ocr_words(im_k, lang, upscale=sc)
-            pairs_ = locate.match_to_master(ocr_, layout)
-            if (len(pairs_), len(ocr_)) > (best_all[0], len(best_all[1])):
-                best_all = (len(pairs_), ocr_, pairs_, k, im_k)
-            if len(pairs_) >= 12: break
+    best_all = (0, [], [], 0, norm)
+
+    def attempt(image, scale, rotation, kind):
+        nonlocal best_all
+        # Bound the expanded OCR buffer even on large uploads.
+        scale = min(scale, np.sqrt(22_000_000 / image.size))
+        ocr = locate.ocr_words(image, lang, upscale=scale)
+        pairs = locate.match_to_master(ocr, layout)
+        if (len(pairs), len(ocr)) > (best_all[0], len(best_all[1])):
+            best_all = (len(pairs), ocr, pairs, rotation, image)
+            res["recovery"] = kind
+
+    attempt(norm, ocr_scales[0], 0, "original")
+    vector = restore.motion(g) if enhance else None
+    retry = None
+    if vector:
+        retry = orient(locate.flatten_illumination(restore.deblur(g, *vector)))
+        kind = "motion"
+        res["motion_px"] = round(float(np.hypot(*vector)), 1)
+    elif enhance and best_all[0] < 12:
+        retry = cv2.addWeighted(norm, 2.5, cv2.GaussianBlur(norm, (0, 0), 1.8), -1.5, 0)
+        kind = "sharpen"
+    if retry is not None:
+        attempt(retry, ocr_scales[0], 0, kind)
+    for sc in ocr_scales[1:]:
+        if best_all[0] >= 12:
+            break
+        attempt(norm, sc, 0, "original")
+    for k in (1, 3, 2):
         if best_all[0] >= 6:
             break
+        attempt(np.ascontiguousarray(np.rot90(norm, k)), ocr_scales[0], k, "original")
+        if vector:
+            attempt(np.ascontiguousarray(np.rot90(retry, k)), ocr_scales[0], k, kind)
     _, ocr, pairs, k_, norm = best_all
     rot = 90 * k_
     res["timing"]["ocr"] = time.time() - t0

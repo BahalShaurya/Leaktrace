@@ -94,7 +94,7 @@ export default function Prepare() {
         {cases && !cases.length && <p className="empty">No cases yet. The copies you make will be listed here.</p>}
         {cases && cases.length > 0 && <ul className="list">{cases.map(c => <li key={c.case_id}>
           <b>{c.title}</b><span className="meta">Case {c.case_id} · {plural(c.n_centres, 'centre')} · {when(c.created)}</span>
-          <span className="hint">{c.wording ? c.wording + ' wording pairs + spacing' : 'Spacing only'}</span>
+          <span className="hint">{c.wording ? c.wording + ' wording choices + spacing' : 'Spacing only'}</span>
           <span className="acts">{c.archive && <a href={`/api/prepare/${c.case_id}/zip`}>Marked copies</a>}<a href={`/api/prepare/${c.case_id}/original`}>Unmarked original</a></span></li>)}</ul>}
         <p className="hint">Keep the unmarked original secret: a leak of it can’t be traced. Downloads are logged.</p></section>
     </div></>)
