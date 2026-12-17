@@ -57,10 +57,11 @@ Honest limits: a match points to the centre whose copy leaked. It cannot
 say which person at that centre leaked it. A full rewrite of every
 question removes the evidence.
 
-Handwriting reader on real handwriting (E16): it reads only about 4 in 10
-words correctly from real people's handwriting photos. In the demo, plan
-for the teacher to fix or retype most of the transcript before tracing.
-The app never guessed a wrong centre from bad OCR; it said Inconclusive.
+Handwriting reader on real handwriting (E16/E17, 40 real photos): the
+optional TrOCR reader gets about 57% of words right (the bundled reader
+about 35%). In the demo, plan for the teacher to fix many words, or retype
+the questions, before tracing. No reader ever named a wrong centre from bad
+OCR; the app said Inconclusive.
 
 ## Teacher demo script (about 5 minutes)
 
