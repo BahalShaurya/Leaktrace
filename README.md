@@ -1,8 +1,8 @@
 # LeakTrace
-> **17 December 2026 · Work in progress.** Read [the current handoff](HANDOFF.md)
-> and [classroom notes](docs/CLASSROOM.md) before using this earlier release guide.
-> The new multi-centre wording rule requires full agreement on readable
-> choices. Electron and handwriting UI integration is unfinished.
+> **17 December 2026 · Classroom and desktop upgrade.** The teacher demo,
+> handwriting reader and Windows desktop window are wired in and tested on
+> synthetic data. Plain-language summary: [DEMO_GUIDE.md](docs/DEMO_GUIDE.md). Engineering
+> notes: [CLASSROOM.md](docs/CLASSROOM.md) and [the handoff](HANDOFF.md).
 
 Trace a mock exam copy from photos, transcribed fragments or a combination
 of both. Each centre receives a 600 dpi image-only PDF with keyed spacing
@@ -38,6 +38,11 @@ The operator sets the threshold (default 10⁻³). The p-value does not measure 
 **Windows:** double-click `start-leaktrace.bat`. It needs Ubuntu in WSL and Node.js; it builds the web app, sets up Python the first time, asks you to
 create an account if there is none, and opens http://localhost:8000. **Linux:** `cd web && npm ci && npm run build && cd ..`, then
 `bash scripts/env.sh bash scripts/start.sh`. Cases and results are kept in `outputs/cases/` (or the folder in `LEAKTRACE_DATA`).
+
+**Windows desktop window:** double-click `start-desktop.bat`. The first run installs the pinned Electron from
+`desktop/package-lock.json`. The window starts the engine privately in WSL, shows a "Create the first account" form when
+there is no account yet, and stops the engine when closed. It uses the same accounts and cases as the browser app. It needs
+this folder, Ubuntu in WSL and Node.js; it is not a standalone installer.
 
 ## Commands (from this folder)
 ```
@@ -87,11 +92,16 @@ unsuitable pairs, then confirm the remaining set. Save the secret privately.
 **Trace a leak** accepts up to ten photos plus ten optional transcribed
 fragments for layered cases. The detector pools distinct phrases and checks
 for conflicting readings. Spacing-only cases still accept photos only.
-**Past results** shows saved reports. The service stores hashes of transcripts
+For a stronger handwriting reader run `python scripts/get_handwriting_model.py`
+once (2.2 GB, see models/handwriting/README.md). For layered cases choose **Handwritten copy** to read photos of a handwritten
+leak locally. Check the transcript before analysing; only the text is used.
+**Teacher demo** draws one of ten anonymous one-page quizzes at random, reads a
+handwritten copy and reveals the hidden draw afterwards (see
+[DEMO_GUIDE.md](docs/DEMO_GUIDE.md)). **Past results** shows saved reports. The service stores hashes of transcripts
 and photo files, plus any generated overlays. Keep private text out of notes.
 
 
-* **Paper preparation:** upload the paper (our JSON, or a .txt with blank-line-separated paragraphs), a centre list (one id per
+* **Paper preparation:** upload the paper (a PDF, Word .docx, scan or photo, our JSON, or a .txt with blank-line-separated paragraphs; PDF, Word and photo papers are converted into an editable draft that you must check and tick before copies are made), a centre list (one id per
   line, ≤ 5000), a secret key (≥ 12 chars) → ZIP with one image-only PDF per centre (600 dpi; print at 100 %). The unmarked
   original is a separate, logged download. The key is used in memory only.
 * **Investigation:** pick the case, enter the same key and add up to 10 photos of the same leaked copy. Small crops are added together, so several

@@ -15,6 +15,18 @@ HASHES = {
 }
 
 
+# Optional stronger line reader: Microsoft TrOCR base handwritten (MIT), fp32 ONNX export
+# by Xenova at revision e301d1c4. 1.3 GB, fetched by scripts/get_handwriting_model.py, not in git.
+# The int8 export of the same model invents text on real photos; do not swap it in.
+TROCR = ROOT / "trocr"
+TROCR_HASHES = {
+    "encoder_model.onnx": "0bece888fe151d9971052f81b60f14de9995de9f7c099927a08764b2be158836",
+    "decoder_model.onnx": "329ea84731810097e1ab02cc1b79b205d2851b5a22203c8f88206739141566b6",
+    "decoder_with_past_model.onnx": "8fa0136b7712127f7069fc39ac996863148b9de5ac27863ab4465f8434bfb773",
+    "vocab.json": "ed19656ea1707df69134c4af35c8ceda2cc9860bf2c3495026153a133670ab5e",
+}
+
+
 def artifact(name):
     raw = (ROOT / ("PP-OCRv5_mobile_" + name)).read_bytes()
     if hashlib.sha256(raw).hexdigest() != HASHES[name]:
@@ -33,6 +45,90 @@ def models():
         return ort.InferenceSession(artifact(name), options, providers=["CPUExecutionProvider"])
 
     return session("det.onnx"), session("rec.onnx"), ["", *json.loads(artifact("rec.dict.json")), " "]
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def byte_decoder():
+    """GPT-2 byte-level BPE alphabet, inverted."""
+    bs = list(range(33, 127)) + list(range(161, 173)) + list(range(174, 256))
+    cs, n = bs[:], 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)
+            n += 1
+    return {chr(c): b for b, c in zip(bs, cs)}
+
+
+@lru_cache(maxsize=1)
+def trocr():
+    """Encoder, decoder, vocabulary and byte map, or None when the files were not fetched."""
+    if not all((TROCR / name).exists() for name in TROCR_HASHES):
+        return None
+    for name, expected in TROCR_HASHES.items():
+        if sha256(TROCR / name) != expected:
+            raise ValueError("Unexpected handwriting model checksum.")
+    import onnxruntime as ort
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 3
+    options.log_severity_level = 3
+    enc, dec, step = (ort.InferenceSession(str(TROCR / name), options, providers=["CPUExecutionProvider"])
+                      for name in ("encoder_model.onnx", "decoder_model.onnx", "decoder_with_past_model.onnx"))
+    vocab = {i: t for t, i in json.loads((TROCR / "vocab.json").read_text("utf8")).items()}
+    return enc, dec, step, vocab, byte_decoder()
+
+
+def read_lines(crops, model, batch=16):
+    """Greedy TrOCR decoding of many lines at once, reusing past attention (KV cache).
+
+    Returns (text, mean token probability) per crop. Same tokens as decoding each line
+    alone without a cache: every line in a batch has the same encoder length (577), and
+    finished lines simply keep emitting end tokens that are ignored.
+    """
+    enc, dec, step, vocab, to_byte = model
+    out = []
+    for i in range(0, len(crops), batch):
+        chunk = crops[i:i + batch]
+        pixels = np.stack([((cv2.cvtColor(cv2.resize(c, (384, 384), interpolation=cv2.INTER_CUBIC), cv2.COLOR_BGR2RGB)
+                             .astype(np.float32) / 255 - .5) / .5).transpose(2, 0, 1) for c in chunk])
+        hidden = enc.run(None, {"pixel_values": pixels})[0]
+        n = len(chunk)
+        names = [o.name for o in dec.get_outputs()]
+        first = dict(zip(names, dec.run(None, {"input_ids": np.full((n, 1), 2, np.int64), "encoder_hidden_states": hidden})))
+        # Encoder attention keys and values never change; decoder ones grow each step.
+        cross = {k.replace("present", "past_key_values"): v for k, v in first.items() if ".encoder." in k}
+        past = {k.replace("present", "past_key_values"): v for k, v in first.items() if ".decoder." in k}
+        logits = first["logits"][:, -1]
+        ids, probs, done = [[] for _ in range(n)], [[] for _ in range(n)], np.zeros(n, bool)
+        step_names = [o.name for o in step.get_outputs()]
+        for _ in range(48):
+            p = np.exp(logits - logits.max(1, keepdims=True))
+            p /= p.sum(1, keepdims=True)
+            nxt = p.argmax(1)
+            for j in np.flatnonzero(~done):
+                probs[j].append(float(p[j, nxt[j]]))
+                if nxt[j] == 2:
+                    done[j] = True
+                else:
+                    ids[j].append(int(nxt[j]))
+            if done.all():
+                break
+            nxt = np.where(done, 2, nxt)
+            res = dict(zip(step_names, step.run(None, {"input_ids": nxt[:, None].astype(np.int64), **past, **cross})))
+            past = {k.replace("present", "past_key_values"): v for k, v in res.items() if k != "logits"}
+            logits = res["logits"][:, -1]
+        for j in range(n):
+            text = "".join(vocab.get(t, "") for t in ids[j] if t > 3)
+            out.append((bytearray(to_byte.get(c, 32) for c in text).decode("utf8", "replace").strip(),
+                        float(np.mean(probs[j]))))
+    return out
 
 
 def infer(session, pixels):
@@ -86,9 +182,19 @@ def transcribe(image):
     if min(image.shape[:2]) < 64:
         raise ValueError("Use an upright photo showing the whole page.")
     detector, reader, chars = models()
-    result = []
+    line_model = trocr()
+    result, crops = [], []
     count = 0
     for row in lines(image, detector):
+        if line_model:  # whole detected line through TrOCR
+            count += len(row)
+            if count > 120:
+                raise ValueError("Too many regions. Crop to one page and try again.")
+            corners = np.array([p for *_, src in row for p in (src[0], src[1], src[2], src[1] + src[2] - src[0])])
+            (x0, y0), (x1, y1) = np.maximum(corners.min(0).astype(int), 0), corners.max(0).astype(int)
+            if y1 - y0 > 8 and x1 - x0 > 8:
+                crops.append(image[y0:y1, x0:x1])
+            continue
         words, scores = [], []
         for _, _, height, width, src in row:
             count += 1
@@ -108,4 +214,6 @@ def transcribe(image):
                 scores.extend(probs[keep, ids[keep]].tolist())
         if words:
             result.append(dict(text=" ".join(words), uncertain=bool(np.mean(scores) < .85)))
+    if crops:  # all lines of the page in one batched pass
+        result = [dict(text=t, uncertain=c < .80) for t, c in read_lines(crops, line_model) if t]
     return result
