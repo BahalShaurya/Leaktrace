@@ -1,6 +1,10 @@
 # Finds or creates the Python environment, then runs the given command in the project folder.  Used by the .bat files (through WSL) and on Linux.
 set -e
 cd "$(dirname "$0")/.."
+if [ -z "$LEAKTRACE_VENV" ] && [ -f .venv/leaktrace.sh ]; then
+  source .venv/leaktrace.sh
+  export LEAKTRACE_VENV="$PWD/.venv/linux/env"
+fi
 if [ -n "$LEAKTRACE_VENV" ]; then V="$LEAKTRACE_VENV"; elif [ -x "$HOME/leaktrace/.venv/bin/python" ]; then V="$HOME/leaktrace/.venv"; else V="$HOME/.leaktrace-venv"; fi
 missing=""; command -v tesseract >/dev/null || missing="tesseract-ocr"
 tesseract --list-langs 2>/dev/null | grep -qx hin || missing="$missing tesseract-ocr-hin"

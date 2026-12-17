@@ -10,3 +10,9 @@ secrets/
 .pytest_cache/
 private/
 print_kit/
+
+# Earlier local grammar experiments (upstream E6–E8 use other filenames)
+outputs/e[678]/trials.jsonl
+outputs/e9/
+outputs/e10/
+outputs/e11/

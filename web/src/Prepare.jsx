@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { call, form, when, plural } from './api.js'
 import FilePick from './FilePick.jsx'
+import Review from './Review.jsx'
 
 export default function Prepare() {
   const [paper, setPaper] = useState([]), [centres, setCentres] = useState([]), [key, setKey] = useState(''), [show, setShow] = useState(false)
@@ -9,17 +10,39 @@ export default function Prepare() {
   const refresh = () => call('/api/cases').then(setCases).catch(e => setErr(e.message))
   useEffect(() => { refresh(); return () => clearInterval(timer.current) }, [])
   const running = st && st.state === 'running'
+  const [mode, setMode] = useState('spacing'), [review, setReview] = useState(null)
+  const [approved, setApproved] = useState(false), [excluded, setExcluded] = useState([])
+  const [busy, setBusy] = useState(false)
+  const automatic = mode === 'automatic', layered = mode !== 'spacing'
+  const reviewing = layered && !review
+  function reset() {
+    setApproved(false); setExcluded([]); setReview(null); setErr(''); setSt(null)
+  }
+  function toggle(id) {
+    setApproved(false)
+    setExcluded(items => items.includes(id) ? items.filter(i => i !== id) : [...items, id])
+  }
 
   async function start(e) {
-    e.preventDefault(); setErr(''); setSt(null); setJob(null)
+    e.preventDefault()
+    if (busy || running || (layered && review && !approved)) return
+    setErr(''); setSt(null); setJob(null); setBusy(true)
     try {
-      const j = await call('/api/prepare', { method: 'POST', body: form({ paper: paper[0], centres: centres[0], key, lang, delta, eps }) })
+      const source = { paper: paper[0], centres: centres[0], lang, automatic }
+      if (reviewing) {
+        setReview(await call('/api/inspect', { method: 'POST', body: form(source) }))
+        return
+      }
+      const data = form({ ...source, key, delta, eps, wording: layered })
+      if (layered) data.set('approved_pairs', JSON.stringify(review.pairs.filter(p => !excluded.includes(p.question))))
+      const j = await call('/api/prepare', { method: 'POST', body: data })
+      setShow(false)
       setJob(j.case_id); setSt({ state: 'running', done: 0, total: j.centres }); clearInterval(timer.current)
       timer.current = setInterval(async () => {
         try { const s = await call('/api/prepare/' + j.case_id); setSt(s); if (s.state !== 'running') { clearInterval(timer.current); refresh() } }
         catch (x) { setErr(x.message); clearInterval(timer.current); setSt(null) }
       }, 1200)
-    } catch (x) { setErr(x.message) }
+    } catch (x) { setErr(x.message) } finally { setBusy(false) }
   }
   function randomKey() {
     const a = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = []
@@ -28,21 +51,36 @@ export default function Prepare() {
   }
   return (<>
     <h1>Prepare marked copies</h1>
-    <p className="lead">Each centre gets its own copy of the paper, with a hidden spacing pattern only your secret key can read.</p>
+    <p className="lead">Create image-only PDFs with a different spacing pattern for every centre. Add reviewed wording to trace retyped text.</p>
     <div className="cols">
       <form className="card" onSubmit={start}>
-        <FilePick label="Exam paper" hint="A .txt file with a blank line between questions, or a LeakTrace .json file" accept=".json,.txt" files={paper} onFiles={setPaper} />
-        <FilePick label="List of centres" hint="A .csv or .txt file with one centre name per line, up to 5,000" accept=".csv,.txt" files={centres} onFiles={setCentres} />
+        <fieldset disabled={busy || running}>
+        <FilePick label="Exam paper" hint="Text with a blank line between questions, or a LeakTrace JSON file" accept=".json,.txt" files={paper} onFiles={v => { if (!busy && !running) {reset(); setPaper(v)} }} />
+        <FilePick label="List of centres" hint="A .csv or .txt file with one centre name per line, up to 5,000" accept=".csv,.txt" files={centres} onFiles={v => { if (!busy && !running) {reset(); setCentres(v)} }} />
+        <div className="field"><label htmlFor="mode">Watermark layers</label>
+          <select id="mode" value={mode} onChange={e => { reset(); setMode(e.target.value) }}>
+            <option value="spacing">Spacing only</option>
+            <option value="automatic">Spacing + automatic grammar</option>
+            <option value="supplied">Spacing + supplied wording</option>
+          </select>
+          <span className="hint">{automatic ? 'Generate English or Hindi alternatives locally from the original questions. Supplied pairs are ignored.' : layered ? 'Upload JSON with an alternatives array.' : 'Keep the wording identical on all copies.'}</span>
+        </div>
+        <div className="field"><label htmlFor="l">Language for text files</label><select id="l" value={lang} onChange={e => { reset(); setLang(e.target.value) }}><option value="en">English</option><option value="hi">Hindi</option></select></div>
+        {review && <Review report={review} approved={approved} excluded={excluded} toggle={toggle} onChange={e => setApproved(e.target.checked)} />}
+        {!reviewing && <>
         <div className="field"><label htmlFor="k">Secret key</label>
           <div className="inline"><input id="k" type={show ? 'text' : 'password'} autoComplete="off" spellCheck="false" value={key} onChange={e => setKey(e.target.value)} aria-describedby="kh" />
             <button type="button" className="quiet" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button><button type="button" className="quiet" onClick={randomKey}>Create one</button></div>
           <span className="hint" id="kh">At least 12 characters. Save it somewhere safe now: LeakTrace never stores it, and without it a leak can’t be traced.</span></div>
-        <div className="field"><label htmlFor="l">Language</label><select id="l" value={lang} onChange={e => setLang(e.target.value)}><option value="en">English</option><option value="hi">Hindi</option></select></div>
         <details><summary>Shift size</summary>
           <p className="hint">Larger shifts survive worse photos but are easier to notice. Keep 0.30 unless a print test shows you need more.</p>
           <div className="row"><div className="field"><label htmlFor="d">Words (pt)</label><input id="d" type="number" step="0.05" min="0.05" max="1.5" value={delta} onChange={e => setDelta(e.target.value)} /></div>
             <div className="field"><label htmlFor="e">Lines (pt)</label><input id="e" type="number" step="0.05" min="0.05" max="1.5" value={eps} onChange={e => setEps(e.target.value)} /></div></div></details>
-        <button className="go" disabled={!paper.length || !centres.length || key.length < 12 || running}>{running ? 'Making copies…' : 'Make copies'}</button>
+        </>}
+        <button className="go" disabled={!paper.length || !centres.length || (!reviewing && (key.trim().length < 12 || (layered && !approved))) || busy || running}>
+          {busy ? 'Checking paper…' : running ? 'Making copies…' : reviewing ? 'Review wording' : 'Make copies'}
+        </button>
+        </fieldset>
         {err && <p className="err" role="alert">{err}</p>}
         {st && <div className="status" role="status">
           {st.state !== 'error' && <><div className="bar"><div style={{ width: 100 * st.done / Math.max(1, st.total) + '%' }} /></div><p>{st.state === 'done' ? `${plural(st.total, 'copy').replace('copys', 'copies')} ready in case ${job}.` : `${st.done} of ${st.total} copies made`}</p></>}
@@ -50,11 +88,14 @@ export default function Prepare() {
           {st.state === 'done' && <><a className="button" href={`/api/prepare/${job}/zip`}>Download copies</a><p className="hint">Print at 100% (“Actual size”), and give each centre only its own file.</p></>}
         </div>}
       </form>
-      <section className="card"><h2>Earlier cases</h2>
+      <section className="card"><h2>Try a mock paper</h2>
+        <p className="hint"><a href="/api/example/english.json">English</a> · <a href="/api/example/hindi.json">Hindi</a> · <a href="/api/example/layered.json">Supplied pairs</a> · <a href="/api/example/centres.csv">Centre list</a></p>
+        <h2>Earlier cases</h2>
         {cases && !cases.length && <p className="empty">No cases yet. The copies you make will be listed here.</p>}
         {cases && cases.length > 0 && <ul className="list">{cases.map(c => <li key={c.case_id}>
           <b>{c.title}</b><span className="meta">Case {c.case_id} · {plural(c.n_centres, 'centre')} · {when(c.created)}</span>
-          <span className="acts"><a href={`/api/prepare/${c.case_id}/zip`}>Marked copies</a><a href={`/api/prepare/${c.case_id}/original`}>Unmarked original</a></span></li>)}</ul>}
+          <span className="hint">{c.wording ? c.wording + ' wording pairs + spacing' : 'Spacing only'}</span>
+          <span className="acts">{c.archive && <a href={`/api/prepare/${c.case_id}/zip`}>Marked copies</a>}<a href={`/api/prepare/${c.case_id}/original`}>Unmarked original</a></span></li>)}</ul>}
         <p className="hint">Keep the unmarked original secret: a leak of it can’t be traced. Downloads are logged.</p></section>
     </div></>)
 }
