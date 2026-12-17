@@ -54,7 +54,9 @@ outputs/e16_mobile/ holds the complete old-reader E16. Not yet rerun with
 TrOCR installed: pytest, smoke_web.py, desktop --self-test.
 
 Next steps:
-1. Rerun E16 on the fast path (stopped at 149/172; E17 numbers are from 40 photos):
+1. DONE: E16 full rerun on TrOCR (172 photos): words recovered 58.8% vs 40.9%,
+   more words on 137/172 pages, but inserted text on 17 pages. See WORKLOG.
+   Command, for reruns:
    `.venv\Scripts\python.exe -X utf8 -m eval.e16_real_handwriting "D:/gpt doing stuff/datasets/gnhk"`
 2. Done: pytest 109 passed, smoke_web.py and desktop --self-test passed.
 3. Update DEMO_GUIDE.md, CLASSROOM.md, README and models/handwriting/README.md
