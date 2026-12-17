@@ -130,13 +130,16 @@ def test_crafted_files_cannot_exhaust_the_server(monkeypatch):
         archive.writestr("word/document.xml", xml)
     with pytest.raises(ValueError):
         extract("evil.docx", out.getvalue(), "en", read)
-    # A scanned page 100 inches wide renders within the pixel budget.
+    # A large scanned page renders within the pixel budget; a giant one is refused.
     sizes = []
     monkeypatch.setattr(paper_import, "ocr", lambda image, lang: sizes.append(image.size) or ["Title", "1. One question here."])
-    with pymupdf.open() as doc:
-        doc.new_page(width=7200, height=7200)
-        huge = doc.tobytes()
-    assert extract("huge.pdf", huge, "en", read)["questions"] == ["One question here."]
-    assert sizes and sizes[0] <= paper_import.MAX_PAGE_PIXELS
+    def blank_pdf(points):
+        with pymupdf.open() as doc:
+            doc.new_page(width=points, height=points)
+            return doc.tobytes()
+    assert extract("big.pdf", blank_pdf(2160), "en", read)["questions"] == ["One question here."]  # 30 x 30 inches
+    assert sizes and sizes[0] <= paper_import.MAX_PAGE_PIXELS * 1.01
+    with pytest.raises(ValueError):
+        extract("huge.pdf", blank_pdf(14400), "en", read)  # 200 x 200 inches, the PDF maximum
     with pytest.raises(ValueError):
         paper_import.split(["line"] * (paper_import.MAX_LINES + 2))

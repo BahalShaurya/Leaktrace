@@ -5,6 +5,7 @@ Computer-made PDFs and Word files give exact text. Scans and photos go through
 Tesseract OCR and may contain reading errors.
 """
 import io
+import math
 import re
 import zipfile
 from xml.etree import ElementTree
@@ -49,9 +50,15 @@ def pdf_lines(raw, lang):
             raise ValueError(f"A scanned PDF can have at most {MAX_OCR_PAGES} pages.")
         lines = []
         for page in doc:  # scanned: no text layer
-            # 300 dpi, lowered for oversized pages so a crafted page size cannot exhaust memory.
-            area = max(page.rect.width * page.rect.height, 1) / 72 ** 2
-            pix = page.get_pixmap(dpi=max(1, min(300, int((MAX_PAGE_PIXELS / area) ** .5))), colorspace=pymupdf.csGRAY)
+            # 300 dpi, lowered for large pages; a page that would need under 100 dpi to fit
+            # the pixel budget is refused, so no crafted page size can exhaust memory.
+            w, h = page.rect.width / 72, page.rect.height / 72
+            if not (math.isfinite(w) and math.isfinite(h) and w > 0 and h > 0):
+                raise ValueError("This PDF has a page with an invalid size.")
+            dpi = min(300, (MAX_PAGE_PIXELS / (w * h)) ** .5)
+            if dpi < 100:
+                raise ValueError("This PDF has a page too large to read. Scan it at A4 or A3 size.")
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72), colorspace=pymupdf.csGRAY)
             lines += ocr(np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width), lang)
         return lines, True
 
