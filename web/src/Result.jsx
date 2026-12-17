@@ -32,6 +32,7 @@ export default function Result({ r }) {
         {item.matches != null && item.matches < item.observed && <span className="hint">
           {item.observed - item.matches} choices disagree with the closest pattern. Check for transcription errors or mixed copies.
         </span>}
+        {item.review && <span className="hint">Review {item.review.map(i => 'Q' + i).join(', ')} against the photo.</span>}
         {item.mixture && <span className="hint">A combination of {item.mixture.size} copies could explain all readable choices. Check the fragments separately.</span>}
         {!item.accept && <span className="hint">{item.reason}</span>}
       </div>)}

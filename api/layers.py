@@ -66,10 +66,10 @@ def wording_evidence(plan, texts, key, ids, alpha):
     observed, conflicts = plan.observe_many(texts)
     verdict = score_text(plan, observed, key, ids, alpha)
     verdict.update(contradictions=conflicts, minimum=min_choices(len(ids), alpha))
-    # Repeated fragments cannot supply more votes. Two or more choices
-    # showing both readings veto a single-source lead, even across photos.
-    if conflicts >= 2:
-        verdict.update(accept=False, ambiguous=True, reason="Multiple wording choices contain both versions.")
+    # One duplicated question with both readings warrants review, even
+    # if the remaining choices agree perfectly with one centre.
+    if conflicts:
+        verdict.update(accept=False, ambiguous=True, reason="Both versions of a wording choice appear. Check for a duplicated or substituted question.")
         verdict.pop("best_centre", None)
         verdict["ranking"] = []
     if len(texts) > 1 and not verdict.get("ambiguous"):
@@ -95,7 +95,7 @@ def decide(spacing, wording, ids, alpha):
         if item is not None:
             evidence[name] = {k: item[k] for k in (
                 "accept", "p_best", "observed", "available", "matches", "contradictions",
-                "minimum", "reason", "mixture", "n_gaps", "n_lines") if k in item}
+                "minimum", "reason", "mixture", "review", "n_gaps", "n_lines") if k in item}
             evidence[name]["threshold"] = alpha / 2
             if item.get("conflict"):
                 evidence[name]["reason"] = "The photographs point to different copies."

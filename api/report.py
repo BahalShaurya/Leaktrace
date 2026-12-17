@@ -35,6 +35,8 @@ def build(r: dict) -> bytes:
                         "Check for transcription errors or mixed copies.</p>")
         if item.get("reason"):
             details += f"<p>{e(item['reason'])}</p>"
+        if item.get("review"):
+            details += f"<p>Check {e(', '.join('Q' + str(i) for i in item['review']))} against the source.</p>"
         if item.get("mixture"):
             details += f"<p>A combination of {e(item['mixture']['size'])} copies could explain the readings.</p>"
     for i, photo in enumerate(r["photos"], 1):

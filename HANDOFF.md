@@ -1,6 +1,67 @@
-# LeakTrace handoff | Advanced build
+# LeakTrace handoff | Start here, Claude or Codex
 
-## Current checkpoint · 17 December 2026
+## Interrupted checkpoint · 17 December 2026 · 11:22 local
+
+Work in `D:\gpt doing stuff\Leaktrace` on branch `upgrade/secure-layered`.
+The last complete release was eb4d945. This newer classroom work is **in
+progress**. Inspect `git status -sb`, `git log -3 --oneline` and untracked
+files before editing. Stay in this checkout. Earlier ZIPs lack this work.
+
+**Resume at web/src/App.jsx.** I had just written Classroom.jsx and
+Handwriting.jsx. Neither is imported into the app yet. The local Electron
+executable launches the earlier web build. Its hidden self-test passed,
+but the teacher demo and first-run setup are not yet visible. Do not
+claim a finished desktop release.
+
+## What the owner wants
+
+- Improve sparse substitutions and mixed-centre detection.
+- Keep the browser app and add a Windows Electron window.
+- A teacher draws one of ten anonymous one-page mock papers, handwrites
+  it, photographs it, uploads it, reviews transcription, and compares the
+  detected centre to the hidden draw. Support handwriting for ordinary
+  prepared grammar cases too. Provide a short plain-language upgrade list.
+- Update this handoff and work log as you go. No real-world trials, paid
+  service, upload of papers to third parties or GitHub push requested.
+
+## Next steps in order
+
+1. Read [the implementation and test notes](docs/CLASSROOM.md). In
+   web/src/App.jsx import Classroom and register a Teacher demo tab for
+   investigator accounts in TABS. Use the existing tab and session pattern.
+2. For desktop first launch, read GET /api/health. When setup is true,
+   show a first-account form, confirm a password of 10+ characters, then
+   POST user and password as form data to /api/desktop/setup. Use the
+   returned signed-in user. Keep regular browser login unchanged. The
+   setup endpoint only exists on the private Electron server.
+3. In web/src/Investigate.jsx add a handwriting option for cases with
+   wording. Reuse Handwriting.jsx. Submit the reviewed text as a text
+   fragment to /api/decode with case ID and key. Exclude the handwritten
+   photo from spacing analysis. Clear stale state on changing case, mode
+   or file. Disable Analyse while OCR runs. Preserve existing uploads.
+4. Build the frontend. Test the draw, an unrelated uploaded copy, correction,
+   inconclusive results, reveal, reset, download and normal case tracing.
+   Check 375 px and desktop widths. Test actual Electron setup using
+   temporary data. Rerun the full suite, E14 and E15. Commands are in
+   [CLASSROOM.md](docs/CLASSROOM.md).
+5. Finish launcher and packaging. Add a reproducible desktop lockfile,
+   check WSL startup and shutdown, and package the app plus a separate
+   teacher PDF pack. Do not distribute accounts, cases or the virtual
+   environment. Update docs, make a new local release and report limitations.
+
+## Ready-to-paste prompt
+
+> Continue LeakTrace in D:\gpt doing stuff\Leaktrace on upgrade/secure-layered.
+> Read HANDOFF.md, docs/CLASSROOM.md and the last section of docs/WORKLOG.md.
+> Preserve the work already on disk. Finish the frontend wiring starting at
+> web/src/App.jsx, desktop onboarding, normal-case handwriting, tests and
+> packaging. Use synthetic mock data only. Keep the draw separate from
+> detection. Update the handoff after each checkpoint. Give me a short
+> explanation of each upgrade. Do not push or publish.
+
+---
+
+## Previous completed release · Historical reference
 
 The four requested software upgrades are complete on top of local 2f8e552.
 Start with [ADVANCED.md](docs/ADVANCED.md) for usage, algorithms, simulation
@@ -99,7 +160,7 @@ into the test server. Its public demo credentials apply to temporary data only.
 - Deployment work such as case isolation, retention and external audit
   anchoring is separate. No printer, phone or student trials were performed.
 
-## Prompt for Codex or Claude
+## Previous release guidance
 
 Read HANDOFF.md, docs/ADVANCED.md and the latest section of docs/WORKLOG.md.
 Check local changes before editing. Continue the next feasible task with the

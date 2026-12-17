@@ -1,4 +1,8 @@
 # Layered marks | Implementation and results
+> **17 December 2026 · Work in progress.** Read [the current handoff](../HANDOFF.md)
+> and [classroom notes](CLASSROOM.md) before using this earlier release guide.
+> The new multi-centre wording rule requires full agreement on readable
+> choices. Electron and handwriting UI integration is unfinished.
 
 The spacing method covers photographs in English and Hindi. A second, optional
 layer encodes a centre through the wording of questions. Generate pairs locally
