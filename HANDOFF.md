@@ -1,17 +1,93 @@
 # LeakTrace handoff | Start here, Claude or Codex
 
-## Interrupted checkpoint · 17 December 2026 · 11:22 local
+## TrOCR, paper import and classroom upgrade · 17 December 2026 · pushed
 
-Work in `D:\gpt doing stuff\Leaktrace` on branch `upgrade/secure-layered`.
-The last complete release was eb4d945. This newer classroom work is **in
-progress**. Inspect `git status -sb`, `git log -3 --oneline` and untracked
-files before editing. Stay in this checkout. Earlier ZIPs lack this work.
+At the owner's request this work is committed on branch
+upgrade/secure-layered and pushed to GitHub (origin, same branch name).
+It is NOT merged into main. GitHub main has moved on to 8234873 since this
+branch left c41bc1a, so a merge or pull request needs a conflict review.
+Checks before the commit: pytest 109 passed, scripts/smoke_web.py passed
+with TrOCR installed, desktop --self-test passed.
 
-**Resume at web/src/App.jsx.** I had just written Classroom.jsx and
-Handwriting.jsx. Neither is imported into the app yet. The local Electron
-executable launches the earlier web build. Its hidden self-test passed,
-but the teacher demo and first-run setup are not yet visible. Do not
-claim a finished desktop release.
+Done:
+- decode/handwriting.py: optional TrOCR line reader (Microsoft
+  trocr-base-handwritten, MIT; fp32 ONNX by Xenova, revision e301d1c4).
+  trocr() returns None if files are missing, so the app falls back to the
+  bundled PP-OCRv5 mobile reader. When installed, transcribe() crops each
+  detected line and calls read_lines(): batches of 16 lines, greedy decode,
+  KV cache via decoder_with_past_model.onnx. Same text as uncached decoding,
+  about 2.2x faster (~10 s for a 16-line page). Lines with mean token
+  probability < .80 are flagged uncertain (threshold not calibrated).
+- Files: encoder_model.onnx, decoder_model.onnx, decoder_with_past_model.onnx
+  and vocab.json (2.2 GB) in models/handwriting/trocr/. Gitignored, never
+  commit them. SHA-256 in TROCR_HASHES. scripts/get_handwriting_model.py
+  downloads the pinned revision, verifies checksums, keeps nothing on mismatch.
+  Do NOT use the int8 (quantized) export: it invents text on real photos.
+- eval/e16_real_handwriting.py (real GNHK handwriting) and
+  eval/e17_readers.py (mobile vs PP-OCRv5 server vs TrOCR). E17's trocr
+  reader is the app path (hw.transcribe); mobile/server patch hw.trocr off.
+  Data lives outside the repo in ../datasets (gnhk, candidates).
+- Handwriting.jsx shows "up to 20 seconds a page". Web rebuilt.
+
+E17 results (40 real GNHK photos; 30 collage quiz pages):
+
+| Reader | Mean / median CER | Words found | s/page | Quiz traced |
+| --- | --- | --- | --- | --- |
+| PP-OCRv5 mobile (old default) | 29.6% / 27.1% | 35.3% | 0.6 | 0/30, 0 wrong |
+| PP-OCRv5 server | 28.7% / 26.7% | 42.7% | 16.6 | 0/30, 0 wrong |
+| TrOCR fp32, batched + KV cache | 34.4% / 26.5% | 57.1% | 6.4 | 0/30, 0 wrong |
+
+TrOCR finds the most words on real single-writer pages; its mean CER is
+pulled up by a few hallucinated pages. The collage quiz pages mix a
+different writer for every word, which makes TrOCR's language model invent
+fluent text (it flags those lines uncertain). Treat the collage test as a
+harsh stress test, not real-copy performance.
+
+Interrupted: the E16 rerun on TrOCR (all 172 photos) was stopped at
+149/172 when the owner paused. outputs/e16/ holds that PARTIAL run;
+outputs/e16_mobile/ holds the complete old-reader E16. Not yet rerun with
+TrOCR installed: pytest, smoke_web.py, desktop --self-test.
+
+Next steps:
+1. Rerun E16 on the fast path:
+   `.venv\Scripts\python.exe -X utf8 -m eval.e16_real_handwriting "D:/gpt doing stuff/datasets/gnhk"`
+2. Done: pytest 109 passed, smoke_web.py and desktop --self-test passed.
+3. Update DEMO_GUIDE.md, CLASSROOM.md, README and models/handwriting/README.md
+   (TrOCR attribution, MIT, how to fetch).
+4. Ask the owner before changing the tracer to tolerate OCR errors (fuzzy
+   phrase matching); it touches the false-match rules.
+5. DONE: PDF, Word and photo question papers. common/paper_import.py,
+   POST /api/paper/extract (preparer), Prepare.jsx draft editor with a
+   required "I checked" box (editing clears it; OCR papers re-read when the
+   language changes), submitted as the normal JSON paper.
+   tests/test_paper_import.py passes 3/3 (text PDF and Word exact; scanned
+   PDF and photo via Tesseract within 90% similarity; role, DOCTYPE, fake
+   PDF, wrong type and blank photo rejected; draft passes /api/inspect).
+   scripts/smoke_web.py passes end to end with TrOCR installed, including
+   the PDF draft check (handwritten case West, 31/32 choices). Handwriting
+   timeouts raised: TrOCR takes ~15 s a dense page plus ~16 s first load
+   (5 s checksums, 11 s model load in WSL).
+
+## Claude finished classroom and desktop · 17 December 2026 (uncommitted, on top of e2b6661)
+
+The classroom and desktop upgrade is complete and verified on synthetic
+data. The changes are in the working tree, NOT committed (`git status`).
+Commit them first if the owner agrees. Plain-language summary and teacher
+script: [DEMO_GUIDE.md](docs/DEMO_GUIDE.md). Verification: CLASSROOM.md
+and the last WORKLOG section (106 pytest passes, E14, E15 30/30,
+extended browser test, Electron UI self-test).
+
+Release: ../output/LeakTrace-classroom-desktop.zip and the separate
+../output/LeakTrace-10-papers.zip. Launchers: start-leaktrace.bat
+(browser) and start-desktop.bat (window).
+
+E16 (real GNHK handwriting) showed the PP-OCRv5 mobile reader is weak on
+real handwriting: 38% character error, 0/30 quiz pages traced from raw OCR,
+0 wrong centres. Demo relies on the teacher's corrected transcript. See
+WORKLOG. Still open, optional: a stronger free local recognizer tested on
+eval/e16_real_handwriting.py; a standalone installer that bundles WSL setup;
+any real phone, printer or human-handwriting trials (owner excluded
+them); Hindi handwriting (the reader is English-only).
 
 ## What the owner wants
 
@@ -26,38 +102,16 @@ claim a finished desktop release.
 
 ## Next steps in order
 
-1. Read [the implementation and test notes](docs/CLASSROOM.md). In
-   web/src/App.jsx import Classroom and register a Teacher demo tab for
-   investigator accounts in TABS. Use the existing tab and session pattern.
-2. For desktop first launch, read GET /api/health. When setup is true,
-   show a first-account form, confirm a password of 10+ characters, then
-   POST user and password as form data to /api/desktop/setup. Use the
-   returned signed-in user. Keep regular browser login unchanged. The
-   setup endpoint only exists on the private Electron server.
-3. In web/src/Investigate.jsx add a handwriting option for cases with
-   wording. Reuse Handwriting.jsx. Submit the reviewed text as a text
-   fragment to /api/decode with case ID and key. Exclude the handwritten
-   photo from spacing analysis. Clear stale state on changing case, mode
-   or file. Disable Analyse while OCR runs. Preserve existing uploads.
-4. Build the frontend. Test the draw, an unrelated uploaded copy, correction,
-   inconclusive results, reveal, reset, download and normal case tracing.
-   Check 375 px and desktop widths. Test actual Electron setup using
-   temporary data. Rerun the full suite, E14 and E15. Commands are in
-   [CLASSROOM.md](docs/CLASSROOM.md).
-5. Finish launcher and packaging. Add a reproducible desktop lockfile,
-   check WSL startup and shutdown, and package the app plus a separate
-   teacher PDF pack. Do not distribute accounts, cases or the virtual
-   environment. Update docs, make a new local release and report limitations.
+All five earlier steps are done. If more work is wanted, start with the
+optional items above. Rerun `python scripts/smoke_web.py` against the mock
+server and the desktop `--self-test` after any UI change.
 
 ## Ready-to-paste prompt
 
 > Continue LeakTrace in D:\gpt doing stuff\Leaktrace on upgrade/secure-layered.
-> Read HANDOFF.md, docs/CLASSROOM.md and the last section of docs/WORKLOG.md.
-> Preserve the work already on disk. Finish the frontend wiring starting at
-> web/src/App.jsx, desktop onboarding, normal-case handwriting, tests and
-> packaging. Use synthetic mock data only. Keep the draw separate from
-> detection. Update the handoff after each checkpoint. Give me a short
-> explanation of each upgrade. Do not push or publish.
+> Read HANDOFF.md, docs/DEMO_GUIDE.md, docs/CLASSROOM.md and the last section
+> of docs/WORKLOG.md. The classroom and desktop upgrade is finished but
+> uncommitted. Preserve it. Use synthetic mock data only. Do not push.
 
 ---
 

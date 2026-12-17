@@ -21,6 +21,7 @@ from decode.handwriting import transcribe
 from decode.overlay import draw_overlay, NOTICE
 from api import auth, audit, report, layers, issued, classroom
 from common.wording import code, compile_plan, preflight
+from common import paper_import
 from embed.layered import check_layout
 
 app = FastAPI(title="LeakTrace", description="Exam-paper leak attribution. " + NOTICE, docs_url=None, redoc_url=None, openapi_url=None)
@@ -131,6 +132,20 @@ def example(name: str, me=Depends(auth.need("preparer"))):
     if name not in ("english.json", "hindi.json", "layered.json", "centres.csv"):
         raise HTTPException(404, "unknown example")
     return FileResponse(f"data/mock_papers/{name}", filename=name)
+
+
+@app.post("/api/paper/extract")
+def extract_paper(paper: UploadFile = File(...), lang: str = Form("en"), me=Depends(auth.need("preparer"))):
+    """PDF, Word or photo -> editable draft. Nothing is stored; the preparer checks it before use."""
+    if lang not in FONTS: raise HTTPException(400, f"language must be one of {sorted(FONTS)}")
+    raw = read_upload(paper, MAX_PHOTO, "paper")
+    with _PREPARE_SLOT:
+        try: draft = paper_import.extract(paper.filename, raw, lang, read_photo)
+        except HTTPException: raise
+        except ValueError as exc: raise HTTPException(400, str(exc)) from exc
+        except Exception as exc: raise HTTPException(400, "could not read this file") from exc  # malformed PDF or image
+    log(me["user"], "paper_extract", sha256=hashlib.sha256(raw).hexdigest(), ocr=draft["ocr"], questions=len(draft["questions"]))
+    return draft
 
 
 @app.post("/api/inspect")

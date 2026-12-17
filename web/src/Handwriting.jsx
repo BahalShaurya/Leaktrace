@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import FilePick from './FilePick.jsx'
 import { call, form } from './api.js'
 
-export default function Handwriting({ value, change, onRead, onBusy }) {
+export default function Handwriting({ value, change, onRead, onBusy, multiple }) {
   const [files, setFiles] = useState([]), [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(''), [error, setError] = useState('')
   const sequence = useRef(0)
@@ -13,8 +13,13 @@ export default function Handwriting({ value, change, onRead, onBusy }) {
     setBusy(!!items.length); onBusy(!!items.length)
     if (!items.length) return
     try {
-      const { lines } = await call('/api/handwriting', { method: 'POST', body: form({ photo: items[0] }) })
-      if (sequence.current !== id) return
+      // Pages are read one at a time, in the order chosen, and joined into one transcript.
+      const lines = []
+      for (const item of items) {
+        const page = await call('/api/handwriting', { method: 'POST', body: form({ photo: item }) })
+        if (sequence.current !== id) return
+        lines.push(...page.lines)
+      }
       const text = lines.map(line => line.text).join('\n')
       const uncertain = lines.flatMap((line, i) => line.uncertain ? [i + 1] : [])
       change(text)
@@ -26,9 +31,9 @@ export default function Handwriting({ value, change, onRead, onBusy }) {
     finally { if (sequence.current === id) { setBusy(false); onBusy(false) } }
   }
   return <>
-    <FilePick label="Handwritten page" hint="Use dark ink, clear English handwriting and an upright photo. Leave space between lines. The reader runs locally."
+    <FilePick label={multiple ? 'Handwritten pages' : 'Handwritten page'} multiple={multiple} hint="Use dark ink, clear English handwriting and an upright photo. Leave space between lines. The reader runs locally."
       images files={files} onFiles={read} accept="image/png,image/jpeg" />
-    {busy && <p role="status">Reading this page locally…</p>}
+    {busy && <p role="status">Reading {files.length > 1 ? 'these pages' : 'this page'} locally · up to 20 seconds a page…</p>}
     {error && <p role="alert" className="err">{error}</p>}
     <div className="fragment">
       <label htmlFor="handText">Check the transcript</label>

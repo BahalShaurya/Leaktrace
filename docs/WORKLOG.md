@@ -203,3 +203,98 @@ set still had 10 single leads in 100 sparse swaps, all textually identical.
 
 The checkpoint is local only. Earlier release ZIPs and patches are unchanged.
 No completed desktop release, physical testing or GitHub push.
+
+## 17 December 2026 · Classroom and desktop finished (Claude)
+
+Resumed from e2b6661 at web/src/App.jsx, per HANDOFF.md. Uncommitted at
+handoff time: the owner had not asked for a commit.
+
+- App.jsx: Teacher demo tab for investigators. First-account form when the
+  private desktop server's /api/health reports setup=true (password 10+,
+  repeated). Browser login unchanged.
+- Investigate.jsx: Printed/Handwritten switch for wording cases. Handwritten
+  mode reuses Handwriting.jsx, sends only reviewed text to /api/decode with
+  no photo (so no spacing analysis), clears state on case and mode change and
+  disables Analyse during OCR. Handwriting.jsx now reads several pages in order.
+- First browser run found a single handwritten page of the three-page English
+  paper gave Not enough evidence. Multi-page reading fixed it: West, 32/32.
+- desktop/main.cjs self-test now drives the React screens. package-lock.json
+  added (npm --package-lock-only, Electron 43.3.0). start-desktop.bat added.
+  LeakTrace.exe rebuilt from the Studio runtime read-only. Self-test exit 0;
+  no backend left in WSL.
+- Checks: web build; extended scripts/smoke_web.py passed (details in
+  CLASSROOM.md); full pytest 106 passed in 221 s (.venv/claude-suite.log);
+  E14 matches the earlier numbers (repeat tenth 10 single leads, fresh tenth
+  95 withheld and 5 leads; .venv/claude-e14.log); E15 30/30 font samples
+  (.venv/claude-e15.log). 90/90 classroom 5+5 mixes withheld.
+- Release files: ../output/LeakTrace-classroom-desktop.zip (source, docs,
+  E14/E15 rows; no accounts, cases, venv or node_modules) and the separate
+  teacher pack ../output/LeakTrace-10-papers.zip. Plain summary:
+  docs/DEMO_GUIDE.md. No GitHub push, no physical or human-handwriting tests.
+
+## 17 December 2026 · E16 real handwriting (Claude)
+
+Owner asked to test the reader on real handwritten photos. Downloaded the
+GNHK test split (172 photos + labels) and 18 training photos from the
+Hugging Face mirror aryaman27/goodnotes-handwritten-dataset into
+../datasets/gnhk (outside the repo). First composed pages had grey crop
+boxes and clipped strokes; fixed whitening and padding before measuring.
+E16 · real human handwriting (GNHK, CC BY 4.0, 172 real camera photos
+from writers around the world). Reader alone: mean character error 38%
+(median 30%), 41% of words recovered, 36% of isolated word crops exact.
+Quiz pages rebuilt from real handwritten word crops (50 of 54 words real,
+4 absent from GNHK drawn in a font), 3 writer mixes x 10 centres: raw OCR
+traced 0/30, wrongly named 0/30, withheld 30/30, 63% word error. So with
+real handwriting the reviewed transcript does the work: expect to retype
+most words. The withholding rule held (no false centre). E15's 30/30 used
+computer fonts and overstates real performance.
+Logs: .venv/e16.log, outputs/e16/*.jsonl and summary.json (ignored).
+Next option: test a stronger free local recognizer on the same benchmark.
+
+## 17 December 2026 · Stronger handwriting reader, E17 (Claude) · PAUSED
+
+Owner asked for a stronger free local model. Candidates downloaded to
+../datasets/candidates: PP-OCRv5 server recognizer (official ONNX, Apache
+2.0, same dictionary as mobile apart from YAML quoting) and TrOCR base
+handwritten (MIT). The int8 TrOCR export hallucinated even on clean GNHK
+lines ("Did i tell you..." -> "Bed still gone..."); fp32 read the same
+lines almost exactly at ~1 s a line. Integrated fp32 TrOCR as an optional
+reader in decode/handwriting.py with scripts/get_handwriting_model.py
+(pinned revision e301d1c4, SHA-256 checked, files gitignored). The owner
+then added read_lines: batching of 16 lines plus a KV cache through
+decoder_with_past_model.onnx, identical text and 2.2x faster (66.8 s ->
+30.5 s on 4 test pages). The four TrOCR files total 2.2 GB and stay out of git.
+
+E17 (eval/e17_readers.py) on 40 GNHK test photos and 30 collage quiz pages.
+Mobile and server legs ran first; the old run was stopped before its slow
+TrOCR leg and that leg was rerun with --only trocr through hw.transcribe.
+- mobile: mean CER 0.296, median 0.271, words 0.353, 0.6 s/page; quiz 0/30
+  traced, 0 wrong, mean 0.2 readable choices, WER 0.627.
+- server: 0.287 / 0.267, words 0.427, 16.6 s/page; quiz 0/30, 0 wrong,
+  1.0 choices, WER 0.528.
+- trocr: 0.344 / 0.265, words 0.571, 6.4 s/page; quiz 0/30, 0 wrong,
+  0.4 choices, WER 0.633. On collage pages (a different writer for each
+  word) TrOCR writes fluent invented text and flags those lines uncertain.
+Logs: .venv/e17.log, .venv/e17-trocr.log, outputs/e17 (ignored).
+
+Paused at the owner's request during the E16 TrOCR rerun (149/172 photos
+read; stopped). outputs/e16 is partial; outputs/e16_mobile is the complete
+old-reader run. Remaining steps are listed in HANDOFF.md.
+
+## 17 December 2026 · Paper import from PDF, Word and photos (Claude) · ON HOLD
+
+Owner asked for PDF, Word and image question papers, then put it on hold.
+Done: common/paper_import.py (self-check passes) and POST /api/paper/extract.
+Not done: security route list (its test fails until updated), Prepare.jsx
+draft editor, tests, docs. Exact checkpoint and steps: HANDOFF.md step 5.
+
+## 17 December 2026 · Paper import finished, TrOCR checks, commit and push (Claude)
+
+Resumed the on-hold paper import: security route list, Prepare.jsx draft
+editor, tests/test_paper_import.py (3/3), browser test section for a PDF
+paper. First browser rerun with TrOCR timed out at the 3-page handwritten
+case (~15 s a dense page + ~16 s first load in WSL); raised the test's
+handwriting timeouts, then it passed end to end (West, 31/32 choices).
+Full pytest 109 passed (.venv/claude-suite2.log). Desktop self-test passed.
+Owner asked to commit to github.com/BahalShaurya/Leaktrace: committed on
+upgrade/secure-layered and pushed that branch only; main not touched.
