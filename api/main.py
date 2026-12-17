@@ -18,7 +18,9 @@ from common.keys import SignBank, word_offsets, derive_key
 from embed.typeset import render, rasterise, to_image_pdf, FONTS
 from decode.pipeline import Decoder
 from decode.overlay import draw_overlay, NOTICE
-from api import auth, audit, report
+from api import auth, audit, report, layers
+from common.wording import code, compile_plan, preflight
+from embed.layered import check_layout
 
 app = FastAPI(title="LeakTrace", description="Exam-paper leak attribution. " + NOTICE, docs_url=None, redoc_url=None, openapi_url=None)
 DATA = os.environ.get("LEAKTRACE_DATA", "outputs/cases")
@@ -33,8 +35,8 @@ JOBS: dict[str, dict] = {}
 _DEC: OrderedDict[str, Decoder] = OrderedDict()
 _LOCK = threading.Lock()
 _PREPARE_SLOT, _DECODE_SLOTS = threading.Semaphore(1), threading.Semaphore(2)
-DISCLAIMER = ("LeakTrace is an INVESTIGATIVE-LEAD tool. A match shows which centre's printed copy the photographed paper most "
-              "probably came from; it does not prove who leaked it, and a retyped paper carries no fingerprint.")
+DISCLAIMER = ("A match is an investigative lead about a copy. It cannot prove who leaked it. "
+              "Retyping removes spacing. Rewriting may also remove wording evidence.")
 
 def log(user, action, **d): audit.record(f"{DATA}/audit.jsonl", user, action, **d)
 
@@ -70,10 +72,13 @@ def paper_from_upload(name: str, raw: bytes, lang: str) -> dict:
         ok = (p["lang"] in ("en", "hi") and all(isinstance(p[k], str) for k in ("title", "subtitle")) and
               all(isinstance(p[k], list) and all(isinstance(t, str) for t in p[k]) for k in ("instructions", "questions")))
         if not ok: raise HTTPException(400, "the paper needs a title, a list of questions, and language en or hi")
+        if "alternatives" in src:
+            p["alternatives"] = src["alternatives"]
     else:
         blocks = [b.strip().replace("\n", " ") for b in re.split(r"\n\s*\n", txt.strip().replace("\r", "")) if b.strip()]
         p = dict(lang=lang, title=blocks[0] if blocks else "", subtitle="", instructions=[], questions=blocks[1:])
-    if not p["title"].strip() or not p["questions"]: raise HTTPException(400, "the paper needs a title and at least one question")
+    if not p["title"].strip() or not p["questions"] or any(not q.strip() for q in p["questions"]):
+        raise HTTPException(400, "the paper needs a title and nonempty questions")
     return p
 
 _ID = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,62}[A-Za-z0-9_-])?")
@@ -92,8 +97,10 @@ def parse_centres(raw: bytes) -> list[str]:
     if len({i.lower() for i in ids}) != len(ids): raise HTTPException(400, "centre ids must be unique (upper and lower case count as the same)")
     return ids
 
+CASE_ID = re.compile(r"[0-9a-f]{10}|[0-9a-f]{32}")
+
 def case_dir(case_id: str) -> str:
-    if not re.fullmatch(r"[0-9a-f]{10}", case_id) or not os.path.exists(f"{DATA}/{case_id}/meta.json"): raise HTTPException(404, "unknown case")
+    if not CASE_ID.fullmatch(case_id) or not os.path.exists(f"{DATA}/{case_id}/meta.json"): raise HTTPException(404, "unknown case")
     return f"{DATA}/{case_id}"
 
 def load_json(p):
@@ -117,41 +124,89 @@ def logout(request: Request, response: Response, me=Depends(auth.current)):
 def whoami(me=Depends(auth.current)): return me
 
 # ---- preparation ----------------------------------------------------------------------------------
-def build_case(case_id, user, paper, ids, key, delta, eps, progress=lambda n: None):
+@app.get("/api/example/{name}")
+def example(name: str, me=Depends(auth.need("preparer"))):
+    if name not in ("english.json", "hindi.json", "layered.json", "centres.csv"):
+        raise HTTPException(404, "unknown example")
+    return FileResponse(f"data/mock_papers/{name}", filename=name)
+
+
+@app.post("/api/inspect")
+def inspect(paper: UploadFile = File(...), centres: UploadFile = File(...), lang: str = Form("en"),
+            automatic: bool = Form(False), me=Depends(auth.need("preparer"))):
+    source = paper_from_upload(paper.filename, read_upload(paper, MAX_PAPER, "paper"), lang)
+    ids = parse_centres(read_upload(centres, MAX_CENTRES, "centre list"))
+    try:
+        with _PREPARE_SLOT:
+            preview = layers.draft(source, automatic, len(ids), ALPHA / 2, preview=True)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    log(me["user"], "inspect", automatic=automatic, choices=preview["choices"], centres=len(ids))
+    return preview
+
+
+def build_case(case_id, user, paper, ids, key, delta, eps, progress=lambda n: None, layered=False):
     """Write a complete case (unmarked original, layout, ZIP of marked copies, meta) into the data folder."""
     d = f"{DATA}/{case_id}"; os.makedirs(d, exist_ok=True)
     pdf, layout = render(paper); salt = secrets.token_bytes(16)
     with open(f"{d}/master.pdf", "wb") as f: f.write(pdf)
     with open(f"{d}/layout.json", "w", encoding="utf-8") as f: json.dump(layout, f)
-    bank = SignBank(derive_key(key, salt), layout, ids)
+    case_key = derive_key(key, salt)
+    plan = compile_plan(paper, len(ids), ALPHA / 2) if layered else None
+    if plan:
+        check_layout(paper, layout, plan)
+        preflight(plan, case_key, ids)
+        with open(f"{d}/paper.json", "w", encoding="utf-8") as f:
+            json.dump(paper, f, ensure_ascii=False)
+    else:
+        bank = SignBank(case_key, layout, ids)
     with zipfile.ZipFile(f"{d}/copies.zip", "w", zipfile.ZIP_DEFLATED) as z:      # centre copies only: the unmarked original stays here
         for i, cid in enumerate(ids):
-            z.writestr(f"copies/{cid}.pdf", to_image_pdf(render(paper, word_offsets(layout, bank, i, delta, eps))[0]))
+            if plan:
+                copy = plan.apply(paper, code(case_key, cid, plan.indices))
+                _, reference = render(copy)
+                bank = SignBank(case_key, reference, [cid])
+            else:
+                copy, reference = paper, layout
+            off = word_offsets(reference, bank, 0 if plan else i, delta, eps)
+            z.writestr(f"copies/{cid}.pdf", to_image_pdf(render(copy, off)[0]))
             progress(i + 1)
         z.writestr("README.txt", f"LeakTrace case {case_id}\nOne PDF per centre. Give each centre only its own file, and print at 100% / actual size.\n{DISCLAIMER}\n")
     # written last: a case exists only once it is complete
     meta = dict(version=2, salt=salt.hex(), centres=ids, delta=delta, eps=eps, lang=paper["lang"], title=paper["title"], created=time.time(), created_by=user)
+    if plan:
+        meta.update(version=3, wording=len(plan.indices), wording_alpha=ALPHA / 2,
+                    automatic=paper.get("grammar_version") == 1)
     with open(f"{d}/meta.json.tmp", "w", encoding="utf-8") as f: json.dump(meta, f)
     os.replace(f"{d}/meta.json.tmp", f"{d}/meta.json")
 
-def _prepare_worker(job_id, user, *args):
+def _prepare_worker(job_id, user, layered, *args):
     J = JOBS[job_id]
     try:
-        with _PREPARE_SLOT: build_case(job_id, user, *args, progress=lambda n: J.update(done=n))
+        with _PREPARE_SLOT: build_case(job_id, user, *args, progress=lambda n: J.update(done=n), layered=layered)
         log(user, "prepare_done", case=job_id); J["state"] = "done"
     except Exception as e:
         log(user, "prepare_failed", case=job_id, error=type(e).__name__); J["error"] = str(e); J["state"] = "error"
 
 @app.post("/api/prepare")
 def prepare(paper: UploadFile = File(...), centres: UploadFile = File(...), key: str = Form(..., max_length=500), lang: str = Form("en"),
-            delta: float = Form(0.30), eps: float = Form(0.30), me=Depends(auth.need("preparer"))):
-    if len(key) < 12: raise HTTPException(400, "secret key must be at least 12 characters")
+            delta: float = Form(0.30), eps: float = Form(0.30), wording: bool = Form(False),
+            automatic: bool = Form(False), approved_pairs: str | None = Form(None),
+            me=Depends(auth.need("preparer"))):
+    if len(key.strip()) < 12: raise HTTPException(400, "secret key must be at least 12 characters")
     if not (0.02 <= delta <= 1.5 and 0.02 <= eps <= 1.5): raise HTTPException(400, "delta/epsilon must be between 0.02 and 1.5 pt")
     pap = paper_from_upload(paper.filename, read_upload(paper, MAX_PAPER, "paper"), lang); ids = parse_centres(read_upload(centres, MAX_CENTRES, "centre list"))
+    layered = automatic or wording
+    if layered:
+        try:
+            with _PREPARE_SLOT:
+                pap = layers.draft(pap, automatic, len(ids), ALPHA / 2, approved_pairs)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
     job_id = uuid.uuid4().hex[:10]; os.makedirs(f"{DATA}/{job_id}")
     JOBS[job_id] = dict(state="running", done=0, total=len(ids))
-    log(me["user"], "prepare", case=job_id, centres=len(ids), delta=delta, eps=eps)
-    threading.Thread(target=_prepare_worker, args=(job_id, me["user"], pap, ids, key, delta, eps), daemon=True).start()
+    log(me["user"], "prepare", case=job_id, centres=len(ids), delta=delta, eps=eps, layered=layered, automatic=automatic)
+    threading.Thread(target=_prepare_worker, args=(job_id, me["user"], layered, pap, ids, key, delta, eps), daemon=True).start()
     return dict(case_id=job_id, centres=len(ids))
 
 @app.get("/api/prepare/{job_id}")
@@ -164,9 +219,10 @@ def prepare_status(job_id: str, me=Depends(auth.need("preparer"))):
 def prepare_zip(job_id: str, me=Depends(auth.need("preparer"))):
     d = case_dir(job_id)
     if not os.path.exists(f"{d}/copies.zip"): raise HTTPException(404, "not ready")
-    old = "" if load_json(f"{d}/meta.json").get("version", 1) >= 2 else "_INCLUDES_UNMARKED_ORIGINAL"
+    if load_json(f"{d}/meta.json").get("version", 1) < 2:
+        raise HTTPException(404, "legacy archive contains the private original")
     log(me["user"], "download_copies", case=job_id)
-    return FileResponse(f"{d}/copies.zip", media_type="application/zip", filename=f"leaktrace_{job_id}{old}.zip")
+    return FileResponse(f"{d}/copies.zip", media_type="application/zip", filename=f"leaktrace_{job_id}.zip")
 
 @app.get("/api/prepare/{job_id}/original")
 def original(job_id: str, me=Depends(auth.need("preparer"))):
@@ -178,14 +234,17 @@ def original(job_id: str, me=Depends(auth.need("preparer"))):
 def cases(me=Depends(auth.current)):
     out = []
     for c in sorted(os.listdir(DATA)):
-        if re.fullmatch(r"[0-9a-f]{10}", c) and os.path.exists(f"{DATA}/{c}/meta.json"):
+        if CASE_ID.fullmatch(c) and os.path.exists(f"{DATA}/{c}/meta.json"):
             m = load_json(f"{DATA}/{c}/meta.json")
-            out.append(dict(case_id=c, title=m["title"], lang=m["lang"], created=m["created"], n_centres=len(m["centres"])))
+            out.append(dict(case_id=c, title=m["title"], lang=m["lang"], created=m["created"], n_centres=len(m["centres"]),
+                            wording=m.get("wording", 0), archive=m.get("version", 1) >= 2))
     return sorted(out, key=lambda c: -c["created"])
 
 def _decoder(case_id, key):
     d = case_dir(case_id); meta = load_json(f"{d}/meta.json")
-    k = derive_key(key, bytes.fromhex(meta["salt"])) if meta.get("version", 1) >= 2 else key.encode()      # version 1: cases made before key stretching
+    k = layers.case_key(case_id, meta, key)
+    if k is None:
+        raise HTTPException(400, "Key does not match this legacy case.")
     kh = hashlib.sha256(case_id.encode() + b"|" + k).hexdigest()
     with _LOCK:
         if kh not in _DEC:
@@ -198,6 +257,7 @@ def read_photo(raw: bytes):
     try:
         with Image.open(io.BytesIO(raw)) as im: w, h = im.size      # header only: size is checked before any pixels are unpacked
     except Exception: raise HTTPException(400, "could not read the image")
+    if min(w, h) < 16: raise HTTPException(400, "the photo is too small")
     if w * h > MAX_PIXELS: raise HTTPException(413, f"the photo is larger than {MAX_PIXELS // 10 ** 6} megapixels")
     img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
     if img is None: raise HTTPException(400, "could not read the image")
@@ -210,31 +270,58 @@ def _plain(v):
     return v
 
 _PUBLIC = ("accept", "reason", "best_centre", "ranking", "candidate_centres", "lines_by_centre", "conflict", "p_best", "z_best", "margin_z", "chance_match", "n_centres",
-           "n_gaps", "n_lines", "n_photos_used", "page")
+           "n_gaps", "n_lines", "n_photos_used", "page", "channel", "evidence", "ambiguous")
 
 @app.post("/api/decode")
-def decode(photo: list[UploadFile] = File(...), case_id: str = Form(...), key: str = Form(..., max_length=500), note: str = Form("", max_length=500), me=Depends(auth.need("investigator"))):
-    """One or more photos of ONE leaked copy."""
-    if len(photo) > MAX_PHOTOS: raise HTTPException(400, f"at most {MAX_PHOTOS} photos at a time")
+def decode(photo: list[UploadFile] | None = File(None), case_id: str = Form(...),
+           key: str = Form(..., max_length=500), note: str = Form("", max_length=500),
+           text: list[str] | None = Form(None), me=Depends(auth.need("investigator"))):
+    """Photos and/or transcribed fragments of one leaked copy."""
+    photo = photo or []
+    texts = [t for t in text or [] if t.strip()]
+    if not photo and not texts: raise HTTPException(400, "Provide photos or a transcript.")
+    if len(photo) > MAX_PHOTOS or len(texts) > MAX_PHOTOS:
+        raise HTTPException(400, f"At most {MAX_PHOTOS} photos and {MAX_PHOTOS} text fragments.")
+    if sum(len(t.encode()) for t in texts) > MAX_PAPER:
+        raise HTTPException(413, "Transcript too large.")
+    d = case_dir(case_id)
+    meta = load_json(f"{d}/meta.json")
+    if texts and not meta.get("wording"):
+        raise HTTPException(400, "This case only supports photos.")
+    hashes = [hashlib.sha256(t.encode()).hexdigest() for t in texts]
     raws = [read_upload(f, MAX_PHOTO, "photo") for f in photo]; shas = [hashlib.sha256(r).hexdigest() for r in raws]
     if len(set(shas)) != len(shas): raise HTTPException(400, "the same photo was added twice")
-    imgs = [read_photo(r) for r in raws]
-    dec, meta = _decoder(case_id, key)
-    with _DECODE_SLOTS: r, singles = dec.decode_many(imgs, ocr_scales=(1.5, 3.0, 4.5), deskew=True)
+    with _DECODE_SLOTS:
+        imgs = [read_photo(r) for r in raws]
+        if meta.get("wording"):
+            k = layers.case_key(case_id, meta, key)
+            if k is None: raise HTTPException(400, "Key does not match this legacy case.")
+            r, singles, dec = layers.investigate(load_json(f"{d}/paper.json"), meta, k, ALPHA,
+                                                 imgs, texts, load_json(f"{d}/layout.json") if imgs else None)
+        else:
+            dec, meta = _decoder(case_id, key)
+            r, singles = dec.decode_many(imgs, ocr_scales=(1.5, 3.0, 4.5), deskew=True)
+            r["channel"] = "spacing"
+    if not r["accept"]:
+        r.update(best_centre=None, ranking=[], candidate_centres=[], lines_by_centre={})
     photos = []
     for f, sha, s in zip(photo, shas, singles):
         g = s.get("_debug"); overlay = None
-        if g is not None:
-            ov = draw_overlay(cv2.cvtColor(g["norm"], cv2.COLOR_GRAY2BGR), g, dec.bank, r["best"] if r["accept"] else s["best"], meta["delta"], meta["eps"])
+        if g is not None and r["accept"] and r["channel"] != "wording":
+            ov = draw_overlay(cv2.cvtColor(g["norm"], cv2.COLOR_GRAY2BGR), g, dec.bank, r["best"], meta["delta"], meta["eps"])
             overlay = "data:image/jpeg;base64," + base64.b64encode(cv2.imencode(".jpg", ov, [cv2.IMWRITE_JPEG_QUALITY, 85])[1]).decode()
+        if not s["accept"] or r.get("ambiguous"):
+            s.update(best_centre=None, accept=False)
         photos.append(dict(name=re.sub(r"[^\w .()-]", "_", os.path.basename(f.filename or "photo"))[:80], sha256=sha, overlay=overlay,
                            **{k: _plain(s.get(k)) for k in ("accept", "reason", "best_centre", "chance_match", "n_gaps", "n_lines", "page")}))
     out = dict(id=uuid.uuid4().hex[:12], created=time.time(), by=me["user"], note=note.strip(), case_id=case_id, case_title=meta["title"], alpha=ALPHA,
-               result={k: _plain(r.get(k)) for k in _PUBLIC}, photos=photos, notice=NOTICE, disclaimer=DISCLAIMER)
+               result={k: _plain(r.get(k)) for k in _PUBLIC}, photos=photos, transcript_sha256=hashes, notice=NOTICE, disclaimer=DISCLAIMER)
     os.makedirs(f"{DATA}/results", exist_ok=True); p = f"{DATA}/results/{out['id']}.json"
     with open(p + ".tmp", "w", encoding="utf-8") as f: json.dump(out, f)
     os.replace(p + ".tmp", p)
-    log(me["user"], "decode", case=case_id, result=out["id"], photo_sha256=shas, accept=bool(r["accept"]), centre=r.get("best_centre") if r["accept"] else None, p=_plain(r.get("p_best")), alpha=ALPHA)
+    log(me["user"], "decode", case=case_id, result=out["id"], photo_sha256=shas, transcript_sha256=hashes,
+        channel=r.get("channel"), accept=bool(r["accept"]), centre=r.get("best_centre") if r["accept"] else None,
+        p=_plain(r.get("p_best")), alpha=ALPHA)
     return JSONResponse(out)
 
 def load_result(rid: str) -> dict:
@@ -247,7 +334,7 @@ def results(me=Depends(auth.need("investigator"))):
     for f in os.listdir(d) if os.path.isdir(d) else []:
         if re.fullmatch(r"[0-9a-f]{12}\.json", f):
             r = load_json(f"{d}/{f}")
-            out.append(dict({k: r[k] for k in ("id", "created", "by", "note", "case_id", "case_title")}, accept=r["result"]["accept"], best_centre=r["result"]["best_centre"] if r["result"]["accept"] else None, n_photos=len(r["photos"])))
+            out.append(dict({k: r[k] for k in ("id", "created", "by", "note", "case_id", "case_title")}, accept=r["result"]["accept"], best_centre=r["result"]["best_centre"] if r["result"]["accept"] else None, n_photos=len(r["photos"]), n_text=len(r.get("transcript_sha256", []))))
     return sorted(out, key=lambda r: -r["created"])
 
 @app.get("/api/results/{rid}")

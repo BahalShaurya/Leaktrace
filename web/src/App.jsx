@@ -31,5 +31,5 @@ export default function App() {
       {me && <><nav aria-label="Main">{tabs.map(([id, name]) => <button key={id} aria-current={on[0] === id ? 'page' : undefined} onClick={() => setTab(id)}>{name}</button>)}</nav>
         <span className="who">{me.user}<button onClick={signOut}>Sign out</button></span></>}</div></header>
     <main className="wrap">{me === undefined ? null : !me ? <Login onLogin={setMe} /> : View ? <View /> : <p className="card">This account has no role yet. Ask the administrator to add one.</p>}</main>
-    <footer className="wrap">LeakTrace gives investigators a lead, not proof. A retyped paper can’t be traced.</footer></>)
+    <footer className="wrap">A match can identify a copy. It cannot establish who leaked it. A rewrite can remove the evidence.</footer></>)
 }

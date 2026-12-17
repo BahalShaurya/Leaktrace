@@ -8,6 +8,36 @@ from decode import locate, measure, score
 
 _LANG = {"en": "eng", "hi": "hin+eng"}
 
+def read_photo(img, layout, lang=None, ocr_scales=(1.5,), deskew=False):
+    """Locate words once so wording and spacing see the same orientation."""
+    t0 = time.time()
+    g = locate.to_gray(img)
+    norm = locate.flatten_illumination(g)
+    res = dict(accept=False, reason=None, ranking=[], timing={})
+    if deskew:                                   # v2: undo large in-plane rotation before OCR
+        ang = locate.estimate_skew(norm)
+        res["skew_deg"] = ang
+        if abs(ang) > 2.0:
+            norm = locate.rotate_expand(norm, ang)
+    lang = lang or _LANG[layout.get("lang", "en")]
+    best_all = (0, [], [], 0, norm)           # (n_pairs, ocr, pairs, rotation k, image)
+    for k in (0, 1, 3, 2):                    # upright first; 90 / 270 / 180 degree rotations only if upright found (almost) nothing
+        im_k = norm if k == 0 else np.ascontiguousarray(np.rot90(norm, k))
+        for sc in (ocr_scales if k == 0 else ocr_scales[:1]):   # v2: retry OCR at larger scales for small / blurred text
+            ocr_ = locate.ocr_words(im_k, lang, upscale=sc)
+            pairs_ = locate.match_to_master(ocr_, layout)
+            if (len(pairs_), len(ocr_)) > (best_all[0], len(best_all[1])):
+                best_all = (len(pairs_), ocr_, pairs_, k, im_k)
+            if len(pairs_) >= 12: break
+        if best_all[0] >= 6:
+            break
+    _, ocr, pairs, k_, norm = best_all
+    rot = 90 * k_
+    res["timing"]["ocr"] = time.time() - t0
+    res["rotated_by"] = rot
+    return norm, ocr, pairs, res
+
+
 class Decoder:
     def __init__(self, layout, master_pages, key, centre_ids, delta, eps, alpha=DEFAULT_ALPHA, w_line=1.0):
         self.layout, self.master_pages = layout, master_pages
@@ -16,32 +46,12 @@ class Decoder:
         self.marked_gap = self.bank.gap_pair >= 0
 
     # ------------------------------------------------------------------
-    def decode(self, img, use_gap=True, use_line=True, debug=False, lang=None, localiser="ocr", ocr_scales=(1.5,), deskew=False):
-        t0 = time.time()
+    def decode(self, img, use_gap=True, use_line=True, debug=False, lang=None, localiser="ocr", ocr_scales=(1.5,), deskew=False, reading=None):
         L = self.layout
-        g = locate.to_gray(img)
-        norm = locate.flatten_illumination(g)
-        res = dict(accept=False, reason=None, ranking=[], timing={})
-        if deskew:                                   # v2: undo large in-plane rotation before OCR
-            ang = locate.estimate_skew(norm)
-            res["skew_deg"] = ang
-            if abs(ang) > 2.0:
-                norm = locate.rotate_expand(norm, ang)
-        lang = lang or _LANG[L.get("lang", "en")]
-        best_all = (0, [], [], 0, norm)           # (n_pairs, ocr, pairs, rotation k, image)
-        for k in (0, 1, 3, 2):                    # upright first; 90 / 270 / 180 degree rotations only if upright found (almost) nothing
-            im_k = norm if k == 0 else np.ascontiguousarray(np.rot90(norm, k))
-            for sc in (ocr_scales if k == 0 else ocr_scales[:1]):   # v2: retry OCR at larger scales for small / blurred text
-                ocr_ = locate.ocr_words(im_k, lang, upscale=sc)
-                pairs_ = locate.match_to_master(ocr_, L)
-                if len(pairs_) > best_all[0]: best_all = (len(pairs_), ocr_, pairs_, k, im_k)
-                if len(pairs_) >= 12: break
-            if best_all[0] >= 6:
-                break
-        _, ocr, pairs, k_, norm = best_all
-        rot = 90 * k_
-        res["timing"]["ocr"] = time.time() - t0
-        res["rotated_by"] = rot
+        if reading is None:
+            reading = read_photo(img, L, lang, ocr_scales, deskew)
+        norm, ocr, pairs, res = reading
+        t0 = time.time() - res["timing"]["ocr"]
         if len(pairs) < 4:
             res["reason"] = "alignment_failed: too few text anchors matched the master"; return res
         pages = np.bincount([L["words"][m]["page"] for _, m in pairs]); pg = int(pages.argmax())
@@ -121,12 +131,13 @@ class Decoder:
             res["reason"] = "rejected: no statistically valid fingerprint (best score could be chance, or the secret key is not the one used for this case)"
         return res
 
-    def decode_many(self, imgs, **kw):
+    def decode_many(self, imgs, readings=None, **kw):
         """Several photos of ONE leaked copy -> (combined result, list of single-photo results with _debug).
 
         Measurements of the same position are averaged by quality, so sending a photo twice adds nothing.  The exact p-value holds for
         any set of photos.  If photos that are significant on their own name different centres, no combined verdict is given."""
-        singles = [self.decode(im, debug=True, **kw) for im in imgs]
+        singles = [self.decode(im, debug=True, reading=readings[i] if readings else None, **kw)
+                   for i, im in enumerate(imgs)]
         ok = [r["_debug"] for r in singles if "_debug" in r]
         if len(imgs) == 1 or not ok:
             return {k: v for k, v in singles[0].items() if k != "_debug"}, singles

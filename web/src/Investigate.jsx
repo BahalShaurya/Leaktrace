@@ -6,24 +6,42 @@ import Result from './Result.jsx'
 export default function Investigate() {
   const [cases, setCases] = useState(null), [caseId, setCaseId] = useState(''), [key, setKey] = useState(''), [photos, setPhotos] = useState([]), [note, setNote] = useState('')
   const [busy, setBusy] = useState(false), [out, setOut] = useState(null), [err, setErr] = useState(''), top = useRef(null)
+  const [texts, setTexts] = useState([''])
+  const wording = cases?.find(c => c.case_id === caseId)?.wording
+  const fragments = wording ? texts.filter(t => t.trim()) : []
+  function changeCase(id) {
+    setCaseId(id); setKey(''); setTexts(['']); setPhotos([]); setOut(null); setErr(''); setNote('')
+  }
   useEffect(() => { call('/api/cases').then(c => { setCases(c); if (c[0]) setCaseId(c[0].case_id) }).catch(e => setErr(e.message)) }, [])
   useEffect(() => { if (out) top.current?.scrollIntoView({ block: 'start' }) }, [out])
   async function run(e) {
     e.preventDefault(); setBusy(true); setErr(''); setOut(null)
-    try { setOut(await call('/api/decode', { method: 'POST', body: form({ photo: photos, case_id: caseId, key, note }) })) } catch (x) { setErr(x.message) }
+    try { setOut(await call('/api/decode', { method: 'POST', body: form({ photo: photos, text: fragments, case_id: caseId, key, note }) })) } catch (x) { setErr(x.message) }
     setBusy(false)
   }
   return (<>
     <h1>Trace a leak</h1>
-    <p className="lead">Add photos of the leaked paper to find which centre’s copy they show.</p>
-    <form className="card narrow" onSubmit={run}>
+    <p className="lead">Collect evidence from one copy. Cases with wording marks can also use retyped or OCR text.</p>
+    <form className="card narrow" onSubmit={run} onChange={() => { setOut(null); setErr('') }}>
+      <fieldset disabled={busy}>
       {cases && !cases.length && <p className="empty">There are no cases yet. Marked copies have to be made before a leak can be traced.</p>}
-      <div className="field"><label htmlFor="c">Exam</label><select id="c" value={caseId} onChange={e => setCaseId(e.target.value)} disabled={!cases?.length}>{(cases || []).map(c => <option key={c.case_id} value={c.case_id}>{c.title} · {c.case_id} · {plural(c.n_centres, 'centre')}</option>)}</select></div>
+      <div className="field"><label htmlFor="c">Exam</label><select id="c" value={caseId} onChange={e => changeCase(e.target.value)} disabled={!cases?.length}>{(cases || []).map(c => <option key={c.case_id} value={c.case_id}>{c.title} · {c.case_id} · {plural(c.n_centres, 'centre')} · {c.wording ? 'Layered' : 'Spacing'}</option>)}</select></div>
       <div className="field"><label htmlFor="k">Secret key for this exam</label><input id="k" type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} /></div>
-      <FilePick images multiple label="Photos of the leaked paper" hint="Up to 10 photos of the same copy. Small crops add up, but leave out blurry ones." accept="image/*" files={photos} onFiles={setPhotos} />
+      <FilePick images multiple label="Photos of the leaked paper" hint="Up to 10 photos of the same copy. Small crops add up, but leave out blurry ones." accept="image/*" files={photos} onFiles={v => { if (!busy) {setPhotos(v); setOut(null)} }} />
+      {!!wording && <div className="field">
+        <h3>Transcribed text</h3>
+        <p className="hint">Use text alone or with photos. This case has {wording} wording pairs. Repeated questions count once. Only text hashes are saved.</p>
+        {texts.map((value, i) => <div className="fragment" key={i}>
+          <label htmlFor={'tx' + i}>Fragment {i + 1}</label>
+          <textarea id={'tx' + i} rows={4} value={value} placeholder="Paste the original wording from this copy" onChange={e => setTexts(texts.map((t, j) => j === i ? e.target.value : t))}/>
+          {texts.length > 1 && <button className="link" type="button" onClick={() => { setTexts(texts.filter((_, j) => j !== i)); setOut(null) }}>Remove fragment {i + 1}</button>}
+        </div>)}
+        {texts.length < 10 && <button type="button" className="quiet" onClick={() => setTexts([...texts, ''])}>Add fragment</button>}
+      </div>}
       <div className="field"><label htmlFor="n">Note for the report (optional)</label><input id="n" type="text" maxLength="500" placeholder="Where the photos were found" value={note} onChange={e => setNote(e.target.value)} /></div>
-      <button className="go" disabled={!photos.length || !caseId || !key || busy}>{busy ? 'Analysing…' : 'Analyse'}</button>
-      {busy && <p className="hint" role="status">This takes about 10 to 30 seconds for each photo.</p>}
+      <button className="go" disabled={(!photos.length && !fragments.length) || !caseId || !key || busy}>{busy ? 'Analysing…' : 'Analyse'}</button>
+      {busy && !!photos.length && <p className="hint" role="status">This takes about 10 to 30 seconds for each photo.</p>}
+      </fieldset>
       {err && <p className="err" role="alert">{err}</p>}
     </form>
     <div ref={top} className="anchor">{out && <Result key={out.id} r={out} />}</div></>)
