@@ -5,10 +5,10 @@ Copy    : IDENTICAL html, but selected spans get `position:relative; left:dx; to
           Relative positioning does not change flow, so line breaks / justification are untouched.
 """
 from __future__ import annotations
-import html as _html, io
+import html as _html, io, re
+from PIL import Image
 import numpy as np
 import pymupdf
-from PIL import Image
 from weasyprint import HTML
 from common.config import PX_TO_PT, RASTER_SCALE
 
@@ -51,7 +51,9 @@ def build_html(paper: dict, offsets: dict | None = None, max_questions: int | No
             style = ""
             if offsets is not None and g in offsets:
                 dx, dy = offsets[g]
-                if dx != 0 or dy != 0:
+                # Keep all marked Hindi spans in the same paint order, even
+                # an unshifted word on a final unpaired line.
+                if dx != 0 or dy != 0 or _needs_actual_text(paper):
                     style = f' style="position:relative;left:{dx:.4f}pt;top:{dy:.4f}pt"'
             spans.append(f'<span class="w" id="w{g}"{style}>{_html.escape(tok)}</span>')
             words.append(tok); g += 1
@@ -69,7 +71,43 @@ def render(paper, offsets=None, max_questions=None, decor_html="", decor_css="")
     document = HTML(string=html_s).render()
     layout = extract_layout(document, words)
     layout["lang"] = paper["lang"]
-    return document.write_pdf(), layout
+    pdf = document.write_pdf()
+    if _needs_actual_text(paper):
+        pdf = _actual_text(pdf, layout)
+    return pdf, layout
+
+
+def _needs_actual_text(paper):
+    return paper["lang"] == "hi" and paper.get("grammar_version") == 1
+
+
+# Pinned WeasyPrint draws one word span with a text matrix, followed by
+# font, rise and glyph operators. A shaped glyph need not have a unique
+# Unicode mapping. Supply the actual word for readers that support ActualText.
+_WORD_RUN = re.compile(rb"(?m)^1 0 0 -1 ([\d.-]+) ([\d.-]+) Tm\n(?:[^\n]+ (?:Tf|Ts|TJ)\n?)+")
+
+
+def _actual_text(pdf, layout):
+    """Annotate only our own Hindi output. Never change the painted glyphs."""
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        for page in doc:
+            words = [w for w in layout["words"] if w["page"] == page.number]
+            stream = page.read_contents()
+            runs = list(_WORD_RUN.finditer(stream))
+            if len(runs) != len(words) or len(page.get_contents()) != 1:
+                raise ValueError("Cannot verify Hindi word order. Check the fonts or use spacing only.")
+            parts, start = [], 0
+            for word, run in zip(words, runs):
+                x, y = float(run[1]) * PX_TO_PT, float(run[2]) * PX_TO_PT
+                if abs(x - word["x0"]) > .01 or not word["y0"] <= y <= word["y1"] + 2:
+                    raise ValueError("Hindi text position mismatch. Check the paper layout.")
+                label = (word["text"] + " ").encode("utf-16-be").hex().encode("ascii")
+                parts.extend((stream[start:run.start()], b"/Span << /ActualText <FEFF",
+                              label, b"> >> BDC\n", run[0], b"\nEMC\n"))
+                start = run.end()
+            parts.append(stream[start:])
+            doc.update_stream(page.get_contents()[0], b"".join(parts))
+        return doc.tobytes()
 
 def extract_layout(document, words):
     pages = []

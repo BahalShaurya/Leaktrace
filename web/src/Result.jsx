@@ -14,25 +14,37 @@ export default function Result({ r }) {
   const lines = Object.entries(x.lines_by_centre || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
   return (<article className="result" aria-live="polite">
     <section className={'verdict ' + (x.accept ? 'ok' : 'no')}>
-      {x.accept ? <><p className="tag">Match found</p><h2>{x.best_centre}</h2><p>The leaked copy most probably came from this centre. The chance of a match this strong by coincidence is {x.chance_match}.</p></>
+      {x.accept ? <><p className="tag">Match found</p><h2>{x.best_centre}</h2><p>Under the unrelated-copy model, the chance of a match this strong is {x.chance_match}.</p></>
+        : x.evidence ? <><p className="tag">No centre identified</p><h2>{x.ambiguous ? 'Conflicting evidence' : 'Not enough evidence'}</h2><p>{x.reason}</p></>
         : <><p className="tag">No centre identified</p><h2>{x.conflict ? 'These photos show different copies' : x.p_best == null ? 'The text could not be read' : 'Not enough evidence'}</h2>
           <p>{x.conflict ? `They match ${x.conflict.join(' and ')}. Check each copy’s photos separately.` : x.p_best == null ? 'Try a sharper photo, taken straight on, that shows more of the page.' : 'Don’t draw any conclusion about a centre. Adding more photos of the same copy can help. Also check that you chose the right case and key.'}</p></>}
       {x.p_best != null && !x.conflict && <Strength p={x.p_best} alpha={r.alpha} />}
-      {x.accept && <p className="caution">This is a lead, not proof. It shows whose copy was photographed, not who leaked it, and it is not the probability of guilt.</p>}
+      {x.accept && <p className="caution">Treat this as an investigative lead. A match cannot prove who leaked the paper.</p>}
     </section>
+    {x.evidence && <section className="card"><h3>Evidence by layer</h3>
+      {Object.entries(x.evidence).map(([name, item]) => <div key={name} className="channel">
+        <b>{name === 'wording' ? 'Wording' : 'Spacing'} · {item.accept ? 'Match' : 'Inconclusive'}</b>
+        <span className="hint">{name === 'wording'
+          ? item.observed + ' of ' + item.available + ' questions readable · ' + item.minimum + ' minimum · ' + item.contradictions + ' contradictory'
+          : (item.n_gaps || 0) + ' gaps · ' + (item.n_lines || 0) + ' lines'}</span>
+        {item.p_best != null && <span className="hint">Adjusted p = {item.p_best.toExponential(2)} · threshold {item.threshold}</span>}
+        {!item.accept && <span className="hint">{item.reason}</span>}
+      </div>)}
+    </section>}
     {x.accept && others.length > 0 && <section className="card warnbox"><h3>More than one copy was used</h3><p>The patterns of <b>{[x.best_centre, ...others].join(', ')}</b> are all present. Someone may have combined several copies.</p>
       {lines.length > 1 && <p className="hint">Lines that fit each centre best: {lines.map(([c, n]) => `${c} ${n}`).join(', ')}.</p>}</section>}
-    {x.accept && <section className="card"><h3>Closest centres</h3><table><thead><tr><th>Centre</th><th className="num">Score</th><th aria-hidden="true"></th></tr></thead><tbody>
+    {x.accept && x.channel !== 'wording' && <section className="card"><h3>Closest centres</h3><table><thead><tr><th>Centre</th><th className="num">Score</th><th aria-hidden="true"></th></tr></thead><tbody>
       {x.ranking.map(([c, t]) => <tr key={c}><td>{c}</td><td className="num">{t.toFixed(2)}</td><td className="wide"><div className="bar"><div style={{ width: Math.max(0, Math.min(1, t)) * 100 + '%' }} /></div></td></tr>)}</tbody></table>
       <p className="hint">1.00 is a perfect match. The other centres should score much lower.</p></section>}
-    <section className="card"><h3>{r.photos.length > 1 ? 'Photos' : 'Photo'}</h3>
+    {ph && <section className="card"><h3>{r.photos.length > 1 ? 'Photos' : 'Photo'}</h3>
       <div className="tabs2" role="group" aria-label="Choose a photo">{r.photos.map((p, i) => <button key={p.sha256} aria-pressed={i === shown} onClick={() => setShown(i)}><b>{p.name}</b>
         <span>{p.accept ? `Matches ${p.best_centre} on its own` : p.n_gaps ? 'Not enough on its own' : 'Could not be read'}</span></button>)}</div>
       {ph.overlay ? <><p className="legend"><i className="g" />Shift fits the centre <i className="r" />Doesn’t fit <i className="n" />Not a marked word</p><a href={ph.overlay} download={`leaktrace_${r.id}_${shown + 1}.jpg`}><img className="ov" src={ph.overlay} alt={`Measured word shifts drawn on ${ph.name}`} /></a></>
-        : <p className="empty">LeakTrace could not line this photo up with the paper.</p>}</section>
+        : <p className="empty">No spacing overlay available for this result.</p>}</section>}
     <section className="card"><details><summary>Technical details</summary><dl>
       <dt>Report</dt><dd>{r.id}, {when(r.created)}, by {r.by}</dd><dt>Case</dt><dd>{r.case_title} ({r.case_id}, {plural(x.n_centres || 0, 'centre')})</dd>
-      {x.p_best != null && <><dt>Family-wise p</dt><dd>{x.p_best.toExponential(2)}, accepted below {r.alpha}</dd><dt>z / lead over second</dt><dd>{x.z_best?.toFixed(1)} / {x.margin_z?.toFixed(1)} σ</dd><dt>Measured</dt><dd>{x.n_gaps} word gaps and {x.n_lines} lines</dd></>}
+      {x.p_best != null && <><dt>Family-wise p</dt><dd>{x.p_best.toExponential(2)}, accepted below {r.alpha}</dd>{x.z_best != null && <><dt>z / lead over second</dt><dd>{x.z_best?.toFixed(1)} / {x.margin_z?.toFixed(1)} σ</dd><dt>Measured</dt><dd>{x.n_gaps} word gaps and {x.n_lines} lines</dd></>}</>}
+      {(r.transcript_sha256 || []).map((hash, i) => <React.Fragment key={i}><dt>SHA-256, fragment {i + 1}</dt><dd><code>{hash}</code></dd></React.Fragment>)}
       {r.photos.map((p, i) => <React.Fragment key={p.sha256}><dt>SHA-256, photo {i + 1}</dt><dd><code>{p.sha256}</code></dd></React.Fragment>)}</dl></details></section>
     <a className="button" href={`/api/results/${r.id}/report`}>Download report (PDF)</a>
   </article>)

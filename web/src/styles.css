@@ -31,3 +31,19 @@ details{margin-bottom:20px}summary{cursor:pointer;font-weight:600}details .row{m
 dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 20px;margin:14px 0 0;font-size:15px}dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere}code{font-size:13px}
 .back{margin-bottom:18px}
 @media (max-width:760px){.hist th:nth-child(4),.hist td:nth-child(4),.hist th:nth-child(5),.hist td:nth-child(5){display:none}.hist td,.hist th{padding-right:10px}.hist td:last-child{padding-right:0}.wrap{padding-left:16px;padding-right:16px}.cols{grid-template-columns:minmax(0,1fr)}.card,.verdict{padding:18px}header .wrap{padding-top:10px;padding-bottom:10px}nav{order:3;width:100%;overflow-x:auto}nav button{padding:8px 10px;white-space:nowrap}h1{font-size:24px}.verdict h2{font-size:28px}.inline{flex-wrap:wrap}.inline input{flex:1 1 100%}dl{grid-template-columns:minmax(0,1fr);gap:2px}dd{margin-bottom:10px}}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+.review{font-size:14px;margin-bottom:20px;border-block:1px solid var(--line);padding-block:16px}
+.review small{display:block;color:var(--mut);margin:4px 0}
+.coverage{display:flex;gap:8px;list-style:none;padding:0;flex-wrap:wrap}
+.coverage li{flex:1 1 132px;border-radius:8px;background:var(--soft);padding:10px}
+.coverage .hint{font-size:13px;margin:2px 0}
+.pairs{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.pairs>div{padding:12px;display:grid;grid-template-columns:34px 1fr 1fr;gap:12px;overflow-wrap:anywhere}
+.pairs>div+div,.channel+.channel{border-top:1px solid var(--line)}
+.pairs input,.check input{accent-color:var(--acc);width:18px;height:18px;margin:6px 0;flex-shrink:0;display:block}
+.check{display:flex;gap:10px;margin:14px 0 0}
+.pairs mark{background:#ffedba;color:#5c4009}
+.pairs span:last-child mark{background:#c5eee3;color:#10493c}
+.fragment,.channel{padding:12px 0}
+.fragment textarea{display:block;width:100%;font:inherit;padding:10px;border-radius:8px;background:var(--field);color:var(--ink);border:1px solid var(--line);resize:vertical}
+@media(max-width:700px){.pairs>div{grid-template-columns:1fr;gap:6px}.pairs strong{display:flex;align-items:center;gap:10px}}

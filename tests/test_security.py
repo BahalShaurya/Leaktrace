@@ -43,6 +43,7 @@ def test_everything_needs_a_login_and_the_right_role(case):
     routes = [("get", "/api/me", "any"), ("get", "/api/cases", "any"), ("get", f"/api/prepare/{case}", "prep"), ("get", f"/api/prepare/{case}/zip", "prep"),
               ("get", f"/api/prepare/{case}/original", "prep"), ("post", "/api/prepare", "prep"), ("post", "/api/decode", "inv"), ("post", "/api/logout", "any"),
               ("get", "/api/results", "inv"), ("get", "/api/results/{rid}", "inv"), ("get", "/api/results/{rid}/report", "inv")]
+    routes.extend([("post", "/api/inspect", "prep"), ("get", "/api/example/english.json", "prep")])
     listed = {(m.lower(), r.path) for r in main.app.routes if r.path.startswith("/api") for m in r.methods if m != "HEAD"}
     assert len(listed) == len(routes) + 2                                # + health and login: a new route must be added here
     anon, prep, inv = client(), client("prep"), client("inv")

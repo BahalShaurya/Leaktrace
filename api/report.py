@@ -12,7 +12,7 @@ def build(r: dict) -> bytes:
     e = lambda x: html.escape(str(x if x is not None else "-")); x = r["result"]; when = time.strftime("%d %B %Y, %H:%M UTC", time.gmtime(r["created"]))
     if x["accept"]:
         others = [c for c in x["candidate_centres"] if c != x["best_centre"]]
-        v = (f"<div class='verdict ok'><b>Most probable source: {e(x['best_centre'])}</b><p>If the photographed copy had not belonged to any of the {e(x['n_centres'])} listed centres, the chance of "
+        v = (f"<div class='verdict ok'><b>Possible source: {e(x['best_centre'])}</b><p>Under the unrelated-copy model for {e(x['n_centres'])} listed centres, the chance of "
              f"a match this strong would be {e(x['chance_match'])}. This is not the probability that the centre is guilty.</p>"
              + (f"<p><b>Other centres whose pattern is also present: {e(', '.join(others))}.</b> The leaked copy may have been made from several copies.</p>" if others else "") + "</div>")
     else:
@@ -21,12 +21,23 @@ def build(r: dict) -> bytes:
     ph = "".join(f"<tr><td>{i}</td><td>{e(p['name'])}</td><td>{e((p['page'] + 1) if p['page'] is not None else None)}</td><td>{e(p['n_gaps'] or 0)} gaps, {e(p['n_lines'] or 0)} lines</td>"
                  f"<td>{'matches ' + e(p['best_centre']) if p['accept'] else 'not enough on its own' if p['n_gaps'] else 'could not be read'}</td><td><code>{e(p['sha256'])}</code></td></tr>" for i, p in enumerate(r["photos"], 1))
     figs = "".join(f"<div class='fig'><h2>Photo {i}: measured shifts</h2><img src='{p['overlay']}'></div>" for i, p in enumerate(r["photos"], 1) if p["overlay"])
+    details = ""
+    for name, item in (x.get("evidence") or {}).items():
+        measured = (f"{item['observed']} of {item['available']} questions readable, "
+                    f"{item['contradictions']} contradictory" if name == "wording" else
+                    f"{item.get('n_gaps', 0)} gaps and {item.get('n_lines', 0)} lines")
+        p = item.get("p_best")
+        details += (f"<p><b>{e(name.title())}</b> {'Match' if item['accept'] else 'Inconclusive'}"
+                    f" · {e(measured)} · adjusted p = {f'{p:.3g}' if p is not None else '-'}"
+                    f" · threshold {e(item['threshold'])}</p>")
+    for i, digest in enumerate(r.get("transcript_sha256", []), 1):
+        details += f"<p>Transcript {i} SHA-256<br><code>{e(digest)}</code></p>"
     doc = f"""<html><head><meta charset='utf-8'><title>LeakTrace report {e(r['id'])}</title><style>{CSS}</style></head><body><h1>Leak investigation report</h1>
 <table><tr><th>Report</th><td>{e(r['id'])}</td><th>Date</th><td>{e(when)}</td></tr><tr><th>Case</th><td>{e(r['case_id'])}</td><th>Investigator</th><td>{e(r['by'])}</td></tr>
-<tr><th>Paper</th><td colspan='3'>{e(r['case_title'])}</td></tr><tr><th>Note</th><td colspan='3'>{e(r['note'] or '-')}</td></tr></table>{v}
+<tr><th>Paper</th><td colspan='3'>{e(r['case_title'])}</td></tr><tr><th>Note</th><td colspan='3'>{e(r['note'] or '-')}</td></tr></table>{v}{details}
 {f"<h2>Closest centres</h2><table><tr><th>#</th><th>Centre</th><th>Score (1 = perfect match)</th></tr>{rank}</table>" if rank else ""}
-<h2>Photos examined</h2><table><tr><th>#</th><th>File</th><th>Page</th><th>Measured</th><th>On its own</th><th>SHA-256</th></tr>{ph}</table>
-<h2>How to read this</h2><p>LeakTrace compares tiny word and line shifts in the photo with the pattern secretly assigned to each centre. A result is accepted only when the chance of a false match is below {e(r['alpha'])} for the whole list;
+{f"<h2>Photos examined</h2><table><tr><th>#</th><th>File</th><th>Page</th><th>Measured</th><th>Spacing alone</th><th>SHA-256</th></tr>{ph}</table>" if ph else ""}
+<h2>How to read this</h2><p>LeakTrace compares measured spacing or wording choices against centre patterns. Layered cases split the threshold across both tests. The overall adjusted p-value must be below {e(r['alpha'])} for the whole list,
 this limit is fixed by the server. Family-wise p = {f"{x['p_best']:.2e}" if x['p_best'] is not None else '-'}.</p><p><b>Limits.</b> {e(r['disclaimer'])} Accuracy has so far been measured in simulation only. Use this result as a lead to be confirmed by other evidence.</p>
 <h2>Reviewed by</h2><table class='sign'><tr><th>Name</th><td></td><th>Signature</th><td></td><th>Date</th><td></td></tr></table>{figs}</body></html>"""
     return HTML(string=doc, url_fetcher=URLFetcher(allowed_protocols=("data",))).write_pdf()      # never loads anything from outside
