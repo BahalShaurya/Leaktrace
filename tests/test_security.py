@@ -134,6 +134,7 @@ def test_saved_result_and_report(case):
     out = inv.post("/api/decode", files=[("photo", ("<b>x</b>.jpg", plain)), ("photo", ("y.jpg", photo(rasterise(client("prep").get(f"/api/prepare/{case}/original").content)[0], 9)))],
                    data={"case_id": case, "key": KEY, "note": "<script>alert(1)</script>"}).json()
     assert not out["result"]["accept"] and len(out["photos"]) == 2 and "<" not in out["photos"][0]["name"]
+    assert out["advice"] and all(set(x) == {"code", "title", "text", "photos"} for x in out["advice"])
     assert inv.get("/api/results").json()[0]["id"] == out["id"] and inv.get(f"/api/results/{out['id']}").json() == out
     pdf = inv.get(f"/api/results/{out['id']}/report"); txt = "".join(p.get_text() for p in pymupdf.open(stream=pdf.content, filetype="pdf"))
     assert out["id"] in txt and out["photos"][0]["sha256"][:16] in txt.replace("\n", "") and "not proof" in txt.lower() and "<script>alert(1)" in txt and KEY not in txt

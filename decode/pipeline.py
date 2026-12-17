@@ -14,6 +14,7 @@ class Decoder:
         self.delta, self.eps, self.alpha, self.w_line = delta, eps, alpha, w_line
         self.bank = SignBank(key, layout, centre_ids)
         self.marked_gap = self.bank.gap_pair >= 0
+        self._line_of = {w: (p["index"], ln["id"]) for p in layout["pages"] for ln in p["lines"] for w in ln["words"]}
 
     # ------------------------------------------------------------------
     def decode(self, img, use_gap=True, use_line=True, debug=False, lang=None, localiser="ocr", ocr_scales=(1.5,), deskew=False):
@@ -42,6 +43,7 @@ class Decoder:
         rot = 90 * k_
         res["timing"]["ocr"] = time.time() - t0
         res["rotated_by"] = rot
+        res["diag"] = dict(width=int(g.shape[1]), height=int(g.shape[0]), sharpness=locate.sharpness(norm), words_read=sum(len(o["text"]) >= 3 for o in ocr), anchors=len(pairs))
         if len(pairs) < 4:
             res["reason"] = "alignment_failed: too few text anchors matched the master"; return res
         pages = np.bincount([L["words"][m]["page"] for _, m in pairs]); pg = int(pages.argmax())
@@ -54,6 +56,8 @@ class Decoder:
         wid = {w["id"]: i for i, w in enumerate(words)}
         master = self.master_pages[pg]
         poly = measure.visible_polygon(norm.shape, H)
+        inside = [w for w in words if cv2.pointPolygonTest(poly.astype(np.float32).reshape(-1, 1, 2), ((w["x0"] + w["x1"]) / 2, (w["y0"] + w["y1"]) / 2), False) > 0]
+        res["diag"]["lines_visible"] = len({self._line_of[w["id"]] for w in inside})
         blur = None
         for it in range(2):
             dx, dy, rho, ok, blur = measure.measure_words(norm, H, master, words, poly, blur_sigma=blur)
@@ -111,7 +115,7 @@ class Decoder:
         dec = score.decide(T, den, amps, self.alpha, min_den=6.0)
         res = dict(dec, best_centre=ids[dec["best"]], ranking=[(ids[i], float(T[i])) for i in np.argsort(-T)[:5]],
                    alpha=self.alpha, n_centres=len(ids), chance_match=score.odds_text(dec["p_best"]),
-                   n_gaps=int((q_gap > 0).sum()), n_lines=int((q_line > 0).sum()), lines_by_centre={}, reason=None, _T=T)
+                   n_gaps=int((q_gap > 0).sum()), n_lines=int((q_line > 0).sum()), evidence=float(q_gap.sum() / 2), lines_by_centre={}, reason=None, _T=T)
         cands = list(dec["candidates"])
         if dec["accept"] and use_gap:
             cands, by = score.line_sources(self.bank, r_gap, q_gap, cands, self.alpha)

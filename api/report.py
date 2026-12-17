@@ -17,6 +17,7 @@ def build(r: dict) -> bytes:
              + (f"<p><b>Other centres whose pattern is also present: {e(', '.join(others))}.</b> The leaked copy may have been made from several copies.</p>" if others else "") + "</div>")
     else:
         v = f"<div class='verdict no'><b>No centre identified</b><p>{e(x['reason'])}. Nothing should be inferred about any centre from this result.</p></div>"
+        if r.get("advice"): v += "<h2>What to do next</h2><ul>" + "".join(f"<li><b>{e(a['title'])}{' (photo ' + ', '.join(map(str, a['photos'])) + ')' if a['photos'] else ''}.</b> {e(a['text'])}</li>" for a in r["advice"]) + "</ul>"
     rank = "".join(f"<tr><td>{i}</td><td>{e(c)}</td><td>{t:.3f}</td></tr>" for i, (c, t) in enumerate(x["ranking"] or [], 1)) if x["accept"] else ""
     ph = "".join(f"<tr><td>{i}</td><td>{e(p['name'])}</td><td>{e((p['page'] + 1) if p['page'] is not None else None)}</td><td>{e(p['n_gaps'] or 0)} gaps, {e(p['n_lines'] or 0)} lines</td>"
                  f"<td>{'matches ' + e(p['best_centre']) if p['accept'] else 'not enough on its own' if p['n_gaps'] else 'could not be read'}</td><td><code>{e(p['sha256'])}</code></td></tr>" for i, p in enumerate(r["photos"], 1))

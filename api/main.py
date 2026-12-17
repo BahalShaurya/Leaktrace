@@ -18,6 +18,7 @@ from common.keys import SignBank, word_offsets, derive_key
 from embed.typeset import render, rasterise, to_image_pdf, FONTS
 from decode.pipeline import Decoder
 from decode.overlay import draw_overlay, NOTICE
+from decode.advice import advise
 from api import auth, audit, report
 
 app = FastAPI(title="LeakTrace", description="Exam-paper leak attribution. " + NOTICE, docs_url=None, redoc_url=None, openapi_url=None)
@@ -230,7 +231,7 @@ def decode(photo: list[UploadFile] = File(...), case_id: str = Form(...), key: s
         photos.append(dict(name=re.sub(r"[^\w .()-]", "_", os.path.basename(f.filename or "photo"))[:80], sha256=sha, overlay=overlay,
                            **{k: _plain(s.get(k)) for k in ("accept", "reason", "best_centre", "chance_match", "n_gaps", "n_lines", "page")}))
     out = dict(id=uuid.uuid4().hex[:12], created=time.time(), by=me["user"], note=note.strip(), case_id=case_id, case_title=meta["title"], alpha=ALPHA,
-               result={k: _plain(r.get(k)) for k in _PUBLIC}, photos=photos, notice=NOTICE, disclaimer=DISCLAIMER)
+               result={k: _plain(r.get(k)) for k in _PUBLIC}, advice=advise(r, singles, len(meta["centres"]), ALPHA), photos=photos, notice=NOTICE, disclaimer=DISCLAIMER)
     os.makedirs(f"{DATA}/results", exist_ok=True); p = f"{DATA}/results/{out['id']}.json"
     with open(p + ".tmp", "w", encoding="utf-8") as f: json.dump(out, f)
     os.replace(p + ".tmp", p)

@@ -15,11 +15,12 @@ export default function Result({ r }) {
   return (<article className="result" aria-live="polite">
     <section className={'verdict ' + (x.accept ? 'ok' : 'no')}>
       {x.accept ? <><p className="tag">Match found</p><h2>{x.best_centre}</h2><p>The leaked copy most probably came from this centre. The chance of a match this strong by coincidence is {x.chance_match}.</p></>
-        : <><p className="tag">No centre identified</p><h2>{x.conflict ? 'These photos show different copies' : x.p_best == null ? 'The text could not be read' : 'Not enough evidence'}</h2>
-          <p>{x.conflict ? `They match ${x.conflict.join(' and ')}. Check each copy’s photos separately.` : x.p_best == null ? 'Try a sharper photo, taken straight on, that shows more of the page.' : 'Don’t draw any conclusion about a centre. Adding more photos of the same copy can help. Also check that you chose the right case and key.'}</p></>}
+        : <><p className="tag">No centre identified</p><h2>{x.conflict ? 'These photos show different copies' : x.p_best == null ? 'The text could not be read' : r.advice?.[0]?.code === 'no_pattern' ? 'No centre’s pattern found' : 'Not enough evidence'}</h2>
+          <p>{r.advice?.length ? 'Don’t draw any conclusion about a centre from this result.' : x.conflict ? `They match ${x.conflict.join(' and ')}. Check each copy’s photos separately.` : x.p_best == null ? 'Try a sharper photo, taken straight on, that shows more of the page.' : 'Don’t draw any conclusion about a centre. Adding more photos of the same copy can help. Also check that you chose the right case and key.'}</p></>}
       {x.p_best != null && !x.conflict && <Strength p={x.p_best} alpha={r.alpha} />}
       {x.accept && <p className="caution">This is a lead, not proof. It shows whose copy was photographed, not who leaked it, and it is not the probability of guilt.</p>}
     </section>
+    {r.advice?.length > 0 && <section className="card"><h3>What to do next</h3><ul className="advice">{r.advice.map(a => <li key={a.code}><b>{a.title}</b>{a.photos.length > 0 && <span className="meta">{a.photos.map(n => r.photos[n - 1].name).join(', ')}</span>}<p>{a.text}</p></li>)}</ul></section>}
     {x.accept && others.length > 0 && <section className="card warnbox"><h3>More than one copy was used</h3><p>The patterns of <b>{[x.best_centre, ...others].join(', ')}</b> are all present. Someone may have combined several copies.</p>
       {lines.length > 1 && <p className="hint">Lines that fit each centre best: {lines.map(([c, n]) => `${c} ${n}`).join(', ')}.</p>}</section>}
     {x.accept && <section className="card"><h3>Closest centres</h3><table><thead><tr><th>Centre</th><th className="num">Score</th><th aria-hidden="true"></th></tr></thead><tbody>
