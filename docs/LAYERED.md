@@ -5,6 +5,10 @@ layer encodes a centre through the wording of questions. Generate pairs locally
 for English or Hindi, or provide your own pairs. No external language service
 receives the paper.
 
+See [advanced watermarking](ADVANCED.md) for version 4, offline assessment,
+photo recovery and interleaving checks. The E9–E11 results below describe
+the earlier integration. E11 intentionally exercises the single-edit generator.
+
 ## Try a case
 
 1. Start the app as described in the README. Download an English or Hindi paper
@@ -23,8 +27,8 @@ receives the paper.
 
 New distribution PDFs are 600 dpi page images. They have no selectable text
 or embedded word coordinates. Retyping or OCR can retain the chosen wording.
-The review panel counts selected pairs by their starting page. It recalculates
-when you exclude a pair. Meeting the minimum does not guarantee detection.
+The review panel counts selected choices by their starting page. It recalculates
+when you exclude a question. Meeting the minimum does not guarantee detection.
 The page must still contain enough distinct, intact, unambiguous readings.
 
 Submit up to ten images and up to ten text fragments from one copy. The
@@ -90,7 +94,7 @@ the same wording is required for everyone.
 
 ## Decision rule
 
-GitHub v2 spacing cases and v3 layered cases use a random 16-byte salt
+GitHub v2 spacing cases and v3/v4 layered cases use a random 16-byte salt
 with scrypt. The key drives the existing spacing signs and a separate HMAC
 domain for each centre's binary choices. The service writes neither the
 case key nor a password verifier for new cases. The local 32-character
@@ -108,8 +112,8 @@ The wording decoder normalizes Unicode, case and punctuation, omits standalone
 numbers and counts distinct matching four-word sequences. At least two sequences
 must support a version. In automatic mode a single unique four-word window can
 instead be confirmed by its exact five-word extension, for example when only
-the last verb changes. If both readings qualify the question is ignored. Each
-question contributes at most one vote, even if copied many times. At least two
+the last verb changes. If both readings qualify the choice is ignored. Each
+choice contributes at most one vote, even if copied many times. At least two
 readings of each kind must be present to avoid treating the all-original or
 all-alternative source as an issued copy.
 
@@ -119,6 +123,10 @@ wrong-code model. A lead also requires a gap of at least three votes over the
 runner-up, no second significant match and no conflicting long exact section
 when the winner has mismatches. The section check is a heuristic over visible
 questions in source order. It can miss interleaved or uneven mixtures.
+
+The advanced build also requires at least 90% wording agreement for a wording
+lead. It screens for interleaved copies and conflicting fragment winners.
+Newly issued cases check proposed leads against an archived page.
 
 The operator sets the family threshold (default 0.001). Spacing-only cases
 use the upstream decision. For layered cases each channel receives half of
@@ -130,13 +138,13 @@ statistics. They do not measure guilt or real-world error rates.
 
 All images use a shared OCR-derived reference. Grouping occurs before centre
 scoring. Repeated phrases count once. The decoder never joins the last words of
-one fragment to the first words of another. A question showing both versions
+one fragment to the first words of another. A choice showing both versions
 is erased. Two such contradictions veto attribution. If significant channel
 winners disagree or the photo decoder flags incompatible images, the layered
 decision abstains. Word-only leads do not get a spacing overlay. The shared
 reference assumes one copy. Test suspicious mixtures as separate cases too.
 
-## Measurements on 2026-12-17
+## Measurements on 2026-12-17 at the earlier integration checkpoint
 
 E9 used 200 candidate centres, 100 trials per scenario per seed, seeds 20261031
 and 20261032, and a different public test key per seed. Each run sampled the

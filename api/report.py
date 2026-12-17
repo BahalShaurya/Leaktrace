@@ -23,13 +23,25 @@ def build(r: dict) -> bytes:
     figs = "".join(f"<div class='fig'><h2>Photo {i}: measured shifts</h2><img src='{p['overlay']}'></div>" for i, p in enumerate(r["photos"], 1) if p["overlay"])
     details = ""
     for name, item in (x.get("evidence") or {}).items():
-        measured = (f"{item['observed']} of {item['available']} questions readable, "
+        measured = (f"{item['observed']} of {item['available']} choices readable, "
                     f"{item['contradictions']} contradictory" if name == "wording" else
                     f"{item.get('n_gaps', 0)} gaps and {item.get('n_lines', 0)} lines")
         p = item.get("p_best")
         details += (f"<p><b>{e(name.title())}</b> {'Match' if item['accept'] else 'Inconclusive'}"
                     f" · {e(measured)} · adjusted p = {f'{p:.3g}' if p is not None else '-'}"
                     f" · threshold {e(item['threshold'])}</p>")
+        if "matches" in item and item["matches"] < item["observed"]:
+            details += (f"<p>{item['observed'] - item['matches']} choices disagree with the closest pattern. "
+                        "Check for transcription errors or mixed copies.</p>")
+        if item.get("reason"):
+            details += f"<p>{e(item['reason'])}</p>"
+        if item.get("mixture"):
+            details += f"<p>A combination of {e(item['mixture']['size'])} copies could explain the readings.</p>"
+    for i, photo in enumerate(r["photos"], 1):
+        if photo.get("recovery") == "motion":
+            details += f"<p>Photo {i} used motion correction for an estimated {e(photo['motion_px'])} px blur.</p>"
+        elif photo.get("recovery") == "sharpen":
+            details += f"<p>Photo {i} used sharpening to improve text alignment.</p>"
     for i, digest in enumerate(r.get("transcript_sha256", []), 1):
         details += f"<p>Transcript {i} SHA-256<br><code>{e(digest)}</code></p>"
     doc = f"""<html><head><meta charset='utf-8'><title>LeakTrace report {e(r['id'])}</title><style>{CSS}</style></head><body><h1>Leak investigation report</h1>

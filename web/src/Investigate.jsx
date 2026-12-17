@@ -30,7 +30,7 @@ export default function Investigate() {
       <FilePick images multiple label="Photos of the leaked paper" hint="Up to 10 photos of the same copy. Small crops add up, but leave out blurry ones." accept="image/*" files={photos} onFiles={v => { if (!busy) {setPhotos(v); setOut(null)} }} />
       {!!wording && <div className="field">
         <h3>Transcribed text</h3>
-        <p className="hint">Use text alone or with photos. This case has {wording} wording pairs. Repeated questions count once. Only text hashes are saved.</p>
+        <p className="hint">Use text alone or with photos. This case has {wording} wording choices. Each readable choice counts once. Only text hashes are saved.</p>
         {texts.map((value, i) => <div className="fragment" key={i}>
           <label htmlFor={'tx' + i}>Fragment {i + 1}</label>
           <textarea id={'tx' + i} rows={4} value={value} placeholder="Paste the original wording from this copy" onChange={e => setTexts(texts.map((t, j) => j === i ? e.target.value : t))}/>

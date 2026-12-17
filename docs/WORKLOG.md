@@ -114,3 +114,58 @@ exact spacing decision and saved results. Earlier notes are historical.
   and reports plus the three new mock experiment logs. No private case data.
   No physical print tests or assessment of equal difficulty were conducted.
   The next priority is validation on held-out print and phone captures.
+
+## 17 December 2026 · Advanced upgrade
+
+Started at 2f8e552 with a clean tree. Preserve existing case decoding. Add and test multiple edits, question assessment, mixed-copy abstention and photo recovery. No physical trials or remote changes.
+
+Checkpoint 1 · The first dual-choice pass recovered every bit across 50 copies
+per language. The Hindi assessment caught an overlapping normalization rule
+on Q31. Recheck after applying the longer form first. E12 completed on the
+local Linux stack. The first eight simulated motion cases went from two
+correct leads to eight. Both unmarked controls were rejected. Implemented
+a bounded unnamed pair and triple veto. Next run E13, regressions and UI checks.
+
+Checkpoint 2 · The review shows 33 choices in 25 English questions and 35
+in 26 Hindi questions. Protected questions stay unchanged. The first E13
+trial set exposed a misleading single lead on a three-copy mix with five
+disagreements in 33 readings. Added a 90% wording agreement floor and ran
+fresh seeds plus sparse substitutions. See ADVANCED.md for limits. The
+production web build and Chromium workflow passed, including removal of
+both choices on Q5, history and report. Regression checks are in progress.
+
+Checkpoint 3 · During the first full suite a short rewrite was correctly
+flagged for reading length. Corrected the test expectation and added a
+longer control. Fixed Hindi hyphen recognition and added operator and
+reordered-number checks. Re-ran E13 with identical final totals.
+
+The initial suite also exposed a chance spacing lead for a wrong secret.
+The same test passed on an independent run with different random salt.
+Added a separate archive consistency check for new cases instead of
+relying on chance. The server stores the original text for new spacing
+cases, excludes unused supplied alternatives, and reconstructs the most
+populated page of the proposed copy. A mismatch blocks the lead and clears
+the photo identities. No secret or password verifier was added. Keep the
+private case files and matching fonts and renderer. Pre-existing cases
+lack this extra check. The server can still accept a statistical false lead
+with a valid key.
+
+Verification used the local Ubuntu environment and temporary case folders.
+The earlier full rerun passed 101 tests before the archive check. The final
+API, security, layered and automatic tests plus the direct archive test
+passed 65 checks. The production web build passed and Playwright passed
+again after enabling the archive check. It exercised both viewport widths,
+dual-choice exclusion and approval reset, generation, a short transcript,
+a photo from the issued PDF, saved history and report download. The mock
+server shut down. E12 and E13 produced 12 and 1,300 rows respectively.
+ADVANCED.md separates the initial and fresh E13 seeds and documents the
+limits. GRAMMAR_EXAMPLES.md lists the additional 17 combinations.
+
+The second final run passed 39 tests across test_advanced, test_combine,
+test_score and test_core, including the forced wrong-key lead. The two
+final runs overlap by one archive test, giving 103 unique passing tests.
+No physical tests, remote publication or user data were involved. The
+release files are ../output/LeakTrace-advanced.zip and the cumulative
+../output/LeakTrace-advanced.patch from c41bc1a. The ZIP includes the
+existing E9–E11 logs plus E12 and E13. Future work should independently
+evaluate sparse mixtures on unseen mock papers and larger rosters.

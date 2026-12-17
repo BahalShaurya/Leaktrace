@@ -1,6 +1,7 @@
 """Render both readings in advance to keep positions independent of earlier choices."""
-from common.grammar import suggest
-from common.wording import compile_plan, phrase_index
+from common.assessment import assess
+from common.grammar import secondary, suggest
+from common.wording import SECOND, compile_plan, multi_index, phrase_index
 from embed.typeset import render
 
 
@@ -16,12 +17,14 @@ def question_rows(paper, layout):
 
 
 def check_layout(paper, layout, plan):
-    alternative = plan.apply(paper, [1] * len(plan.indices))
-    _, alt_layout = render(alternative)
-    for i, (a, b) in enumerate(zip(question_rows(paper, layout),
-                                   question_rows(alternative, alt_layout)), 1):
-        if a != b:
-            raise ValueError(f"Question {i} changes line or page count. Adjust its alternative or set it to null.")
+    original = question_rows(paper, layout)
+    for mask in ([1, 2, 3] if any(i >= SECOND for i in plan.indices) else [1]):
+        bits = [int(bool(mask & (2 if i >= SECOND else 1))) for i in plan.indices]
+        alternative = plan.apply(paper, bits)
+        _, alt_layout = render(alternative)
+        for i, (a, b) in enumerate(zip(original, question_rows(alternative, alt_layout)), 1):
+            if a != b:
+                raise ValueError(f"Question {i} changes line or page count. Adjust its alternative or set it to null.")
 
 
 def inspect_paper(paper, n_centres):
@@ -60,3 +63,39 @@ def automatic_paper(paper, layout=None):
         skipped[i] = "Insufficient distinctive context"
         alts[i] = None
     return draft, len(layout["pages"]), skipped
+
+
+def advanced_paper(source, layout):
+    """Check all combinations and keep the primary when a second edit fails."""
+    paper, _, skipped = automatic_paper(source, layout)
+    alts = paper["alternatives"]
+    extra = paper["extra_readings"] = [None] * len(alts)
+    for i, q in enumerate(paper["questions"]):
+        if not alts[i]:
+            continue
+        check = assess(q, alts[i])
+        if check["reasons"]:
+            skipped[i] = ", ".join(check["reasons"])
+            alts[i] = None
+            continue
+        pair = secondary(q, alts[i], paper["lang"])
+        if pair and all(not assess(q, v)["reasons"] for v in pair):
+            extra[i] = pair
+    original = question_rows(source, layout)
+    for bit in (0, 1):
+        if not any(extra):
+            break
+        changed = dict(paper, questions=[v[bit] if v else q for q, v in zip(source["questions"], extra)])
+        _, new_layout = render(changed)
+        for i, rows in enumerate(question_rows(changed, new_layout)):
+            if len(rows) != len(original[i]):
+                extra[i] = None
+    _, _, weak = multi_index(paper)
+    for i in weak:
+        extra[i] = None
+    if weak:
+        _, _, remaining = multi_index(paper)
+        for i in remaining:
+            skipped[i] = "Insufficient independent phrase context"
+            alts[i] = extra[i] = None
+    return paper, skipped
