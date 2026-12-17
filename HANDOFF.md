@@ -2,10 +2,15 @@
 
 ## TrOCR, paper import and classroom upgrade · 17 December 2026 · pushed
 
-At the owner's request this work is committed on branch
-upgrade/secure-layered and pushed to GitHub (origin, same branch name).
-It is NOT merged into main. GitHub main has moved on to 8234873 since this
-branch left c41bc1a, so a merge or pull request needs a conflict review.
+CURRENT BRANCH: upgrade/secure-layered-pr, open as pull request
+https://github.com/BahalShaurya/Leaktrace/pull/1 into main. GitHub main's
+history was rewritten (same trees, new IDs), so this branch replays the
+work onto cd97016 and merges main 8234873 (advice when no centre can be
+named). main's spacing evidence number is renamed gap_evidence; advice is
+skipped for text-only, copy-check failures and ambiguous wording. Merged
+code: pytest 124 passed, smoke_web.py passed. The older branch
+upgrade/secure-layered (3a9ceea) has the same work on the old history; do
+not continue on it.
 Checks before the commit: pytest 109 passed, scripts/smoke_web.py passed
 with TrOCR installed, desktop --self-test passed.
 
@@ -49,7 +54,7 @@ outputs/e16_mobile/ holds the complete old-reader E16. Not yet rerun with
 TrOCR installed: pytest, smoke_web.py, desktop --self-test.
 
 Next steps:
-1. Rerun E16 on the fast path:
+1. Rerun E16 on the fast path (stopped at 149/172; E17 numbers are from 40 photos):
    `.venv\Scripts\python.exe -X utf8 -m eval.e16_real_handwriting "D:/gpt doing stuff/datasets/gnhk"`
 2. Done: pytest 109 passed, smoke_web.py and desktop --self-test passed.
 3. Update DEMO_GUIDE.md, CLASSROOM.md, README and models/handwriting/README.md
