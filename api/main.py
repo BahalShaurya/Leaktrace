@@ -19,6 +19,7 @@ from embed.typeset import render, rasterise, to_image_pdf, FONTS
 from decode.pipeline import Decoder
 from decode.handwriting import transcribe
 from decode.overlay import draw_overlay, NOTICE
+from decode.advice import advise
 from api import auth, audit, report, layers, issued, classroom
 from common.wording import code, compile_plan, preflight
 from common import paper_import
@@ -362,7 +363,8 @@ def decode(photo: list[UploadFile] | None = File(None), case_id: str = Form(...)
         photos.append(dict(name=re.sub(r"[^\w .()-]", "_", os.path.basename(f.filename or "photo"))[:80], sha256=sha, overlay=overlay,
                            **{k: _plain(s.get(k)) for k in ("accept", "reason", "best_centre", "chance_match", "n_gaps", "n_lines", "page", "recovery", "motion_px")}))
     out = dict(id=uuid.uuid4().hex[:12], created=time.time(), by=me["user"], note=note.strip(), case_id=case_id, case_title=meta["title"], alpha=ALPHA,
-               result={k: _plain(r.get(k)) for k in _PUBLIC}, photos=photos, transcript_sha256=hashes, notice=NOTICE, disclaimer=DISCLAIMER)
+               result={k: _plain(r.get(k)) for k in _PUBLIC}, advice=advise(r, singles, len(meta["centres"]), ALPHA),
+               photos=photos, transcript_sha256=hashes, notice=NOTICE, disclaimer=DISCLAIMER)
     os.makedirs(f"{DATA}/results", exist_ok=True); p = f"{DATA}/results/{out['id']}.json"
     with open(p + ".tmp", "w", encoding="utf-8") as f: json.dump(out, f)
     os.replace(p + ".tmp", p)

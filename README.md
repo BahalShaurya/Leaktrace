@@ -107,6 +107,8 @@ and photo files, plus any generated overlays. Keep private text out of notes.
 * **Investigation:** pick the case, enter the same key and add up to 10 photos of the same leaked copy. Small crops are added together, so several
   photos that prove nothing alone can be enough as a set. The result shows the centre (or that none can be named), how likely such a match is by
   chance, and an overlay of the measured spacing on each photo. If several copies were mixed line by line, it lists every centre it can show was used.
+* **What to do next:** if no centre can be named, the app says why for each photo (out of focus, too small, too few lines, not matched to this exam) or
+  that the photo is clear but matches no centre, so retaking it will not help. Checked in simulation: `python -m eval.advice_check`.
 * **Past results:** every analysis is saved with its measurements and can be downloaded as a PDF report. The marked-up pictures are kept; the original photo files are not, only their SHA-256.
 
 ## Security

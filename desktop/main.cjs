@@ -1,5 +1,5 @@
 const { app, BrowserWindow, dialog, session } = require('electron')
-const { spawn } = require('node:child_process')
+const { spawn, spawnSync } = require('node:child_process')
 const path = require('node:path')
 const readline = require('node:readline')
 const fs = require('node:fs')
@@ -94,7 +94,9 @@ app.whenReady().then(() => {
   const args = ['scripts/env.sh', 'python', '-m', 'scripts.desktop']
   if (test) args.push('--self-test')
   const windows = process.platform === 'win32'
-  child = spawn(windows ? 'wsl.exe' : 'bash', windows ? ['-d', 'Ubuntu-24.04', '--', 'bash', ...args] : args,
+  const names = windows ? spawnSync('wsl.exe', ['-l', '-q'], { encoding: 'utf16le', windowsHide: true }).stdout.split(/\r?\n/).map(n => n.trim()) : []
+  const ubuntu = names.find(n => n === 'Ubuntu-24.04') || names.find(n => n.startsWith('Ubuntu')) || 'Ubuntu'
+  child = spawn(windows ? 'wsl.exe' : 'bash', windows ? ['-d', ubuntu, '--', 'bash', ...args] : args,
     { cwd: root, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
   child.on('error', err => fail(err.message))
   child.stdin.on('error', () => {})
