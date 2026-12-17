@@ -1,4 +1,8 @@
 # LeakTrace upgrade review | 17 December 2026
+> **17 December 2026 · Work in progress.** Read [the current handoff](../HANDOFF.md)
+> and [classroom notes](CLASSROOM.md) before using this earlier release guide.
+> The new multi-centre wording rule requires full agreement on readable
+> choices. Electron and handwriting UI integration is unfinished.
 
 The subsequent local upgrade is documented in [ADVANCED.md](ADVANCED.md).
 It builds on the integration recorded here. See that guide for current

@@ -3,17 +3,28 @@ from itertools import combinations
 from math import comb
 
 
-def screen(agreements, n):
+def screen(agreements, n, questions=None):
     """Require full coverage and at least two exclusive votes per contributor.
 
     Under independent unrelated codes the probability of complete coverage
     by a fixed k-tuple is (1 - 2**-k)**n. Charge all possible tuples and
-    both sizes. This is a screening threshold only. It cannot name a source.
+    both sizes. Two choices in one question must come from the same
+    contributor. A random copy matches both with probability 1/4.
     """
+    doubles = 0
+    if questions is not None and len(set(questions)) < n:
+        masks = {}
+        for pos, q in enumerate(questions):
+            masks[q] = masks.get(q, 0) | (1 << (n - 1 - pos))
+        doubles = n - len(masks)
+        n = len(masks)
+        agreements = [sum(1 << i for i, mask in enumerate(masks.values())
+                          if row & mask == mask) for row in agreements]
     full = (1 << n) - 1
     for size in (2, 3):
         count = comb(len(agreements), size)
-        bound = 2 * count * (1 - 2 ** -size) ** n
+        bound = (2 * count * (1 - .5 ** size) ** (n - doubles)
+                 * (1 - .75 ** size) ** doubles)
         if not count or bound > .05:
             continue
         # Bound work on large rosters. Still charge for the full roster.

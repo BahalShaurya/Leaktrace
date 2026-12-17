@@ -169,3 +169,37 @@ release files are ../output/LeakTrace-advanced.zip and the cumulative
 ../output/LeakTrace-advanced.patch from c41bc1a. The ZIP includes the
 existing E9–E11 logs plus E12 and E13. Future work should independently
 evaluate sparse mixtures on unseen mock papers and larger rosters.
+
+## 17 December 2026 · Classroom and desktop upgrade
+
+Starting from eb4d945. Keep the browser workflow, add a Windows Electron
+launcher, local handwriting transcription with review, a blind ten-copy
+teacher activity and conservative sparse-substitution handling. Verify with
+synthetic data and temporary accounts. No physical testing or publication.
+
+Checkpoint A · Pinned two PP-OCRv5 ONNX artifacts and the character list.
+Added an English transcription path that receives no case information.
+Thirty synthetic font samples were processed locally, with no physical trials.
+The mock activity uses ten questions with twenty wording choices. Draw and
+reveal are independent of trace. Multi-centre leads now need full agreement
+among readable choices. Conflicting duplicates veto a lead. The mixture
+screen groups edits within questions. E14 separately counts swaps with
+unchanged wording. Next verify the new UI and Electron lifecycle.
+
+### Paused at the owner's request · 17 December 2026
+
+The next edit is web/src/App.jsx. The new React components exist but
+have no imports in App.jsx or Investigate.jsx. The existing desktop
+binary still serves the earlier frontend. First-account setup is implemented
+in the private server and still needs its UI. Resume from HANDOFF.md
+and docs/CLASSROOM.md for exact commands, routes, test data and packaging.
+
+The Electron hidden test passed using a temporary account. The first
+combined test run had 104 passes and two failures. Both test issues were
+corrected and the focused rerun passed 46/46. A clean full rerun after UI
+integration remains outstanding. E14 finished 1,800 trials and E15 traced
+30 synthetic font samples. None were human handwriting. The E14 repeat
+set still had 10 single leads in 100 sparse swaps, all textually identical.
+
+The checkpoint is local only. Earlier release ZIPs and patches are unchanged.
+No completed desktop release, physical testing or GitHub push.

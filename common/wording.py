@@ -189,7 +189,7 @@ def score_text(plan, observed, key, centres, alpha=DEFAULT_ALPHA / 2):
     best, centre = ranked[0]
     p = min(1., len(centres) * binomial_tail(best, n))
     result.update(matches=best, p_best=p)
-    mixture = screen(patterns, n) if best < n - 1 else None
+    mixture = screen(patterns, n, [i % SECOND for i in indices]) if best < n - 1 else None
     if mixture:
         return dict(result, reason="Interleaved wording is consistent with multiple copies.",
                     ambiguous=True, mixture=mixture)
@@ -202,6 +202,14 @@ def score_text(plan, observed, key, centres, alpha=DEFAULT_ALPHA / 2):
     if best * 10 < n * 9:
         return dict(result, reason="Over 10% of readable choices disagree with the leading pattern.",
                     ambiguous=True)
+    if len(ranked) > 1 and best < n:
+        # Even a single contradictory reading could be a sparse substitution.
+        # It could also be a transcription error. Don't label it as collusion.
+        expected = code(key, centre, indices)
+        review = sorted({indices[j] % SECOND + 1 for j, (_, bit) in enumerate(visible)
+                         if bit != expected[j]})
+        return dict(result, ambiguous=True, review=review,
+                    reason="Some choices disagree. Check the original wording for a transcription error or a substituted question.")
     if len(ranked) > 1:
         second = ranked[1][0]
         if best - second < 3 or len(centres) * binomial_tail(second, n) < alpha:
