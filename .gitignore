@@ -5,5 +5,8 @@ node_modules/
 web/dist/
 .venv/
 outputs/test_cases/
-outputs/test_cases/
 outputs/cases/
+secrets/
+.pytest_cache/
+private/
+print_kit/

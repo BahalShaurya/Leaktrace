@@ -15,6 +15,11 @@ from __future__ import annotations
 import hmac, hashlib
 import numpy as np
 
+def derive_key(passphrase: str, salt: bytes) -> bytes:
+    """Case key from the user's secret (scrypt, about 32 MB per guess).  The random per-case salt is stored with the case.
+    This only slows guessing down: it does not rescue a short or common passphrase."""
+    return hashlib.scrypt(passphrase.encode("utf-8"), salt=salt, n=2 ** 15, r=8, p=1, maxmem=2 ** 26, dklen=32)
+
 def centre_seed(key: str | bytes, centre_id: str) -> bytes:
     k = key.encode() if isinstance(key, str) else key
     return hmac.new(k, b"centre:" + centre_id.encode(), hashlib.sha256).digest()
@@ -42,12 +47,23 @@ def line_signs(seed: bytes, page: int, n_lines: int) -> np.ndarray:
         out[2 * p], out[2 * p + 1] = s, -s
     return out
 
+def _pairs(group_sizes):
+    """Pair index and sign of every position, for groups (lines / pages) whose positions are paired (0,1),(2,3)..."""
+    pair, sgn, n = [], [], 0
+    for m in group_sizes:
+        for k in range(max(m, 0)):
+            marked = k < 2 * (m // 2)
+            pair.append(n + k // 2 if marked else -1); sgn.append((1 if k % 2 == 0 else -1) if marked else 0)
+        n += max(m, 0) // 2
+    return np.array(pair, dtype=np.int64), np.array(sgn, dtype=np.int8)
+
 class SignBank:
     """Dense sign matrices for many centres over one master layout.
 
     gap_ids[j]  = (page, line, k)   gap between word k and k+1 of that line
     line_ids[l] = (page, line)
     S_gap  : (N, G) int8     S_line : (N, L) int8
+    gap_pair / line_pair : which keyed bit drives each position (-1 = unmarked); gap_sgn / line_sgn : +1 / -1 inside the pair
     """
     def __init__(self, key, layout: dict, centre_ids: list[str]):
         self.key, self.centre_ids = key, list(centre_ids)
@@ -59,6 +75,8 @@ class SignBank:
             self.line_ids += [(pg["index"], ln["id"]) for ln in pg["lines"]]
         self.gap_index = {g: i for i, g in enumerate(self.gap_ids)}
         self.line_index = {l: i for i, l in enumerate(self.line_ids)}
+        self.gap_pair, self.gap_sgn = _pairs([len(ln["words"]) - 1 for pg in layout["pages"] for ln in pg["lines"]])
+        self.line_pair, self.line_sgn = _pairs([len(pg["lines"]) for pg in layout["pages"]])
         N, G, L = len(self.centre_ids), len(self.gap_ids), len(self.line_ids)
         self.S_gap = np.zeros((N, G), dtype=np.int8)
         self.S_line = np.zeros((N, L), dtype=np.int8)

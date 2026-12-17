@@ -1,7 +1,7 @@
 from __future__ import annotations
-import os, hashlib, json, time
+import time
 import numpy as np, cv2
-from common.config import RASTER_SCALE as S, DEFAULT_ALPHA, N_NULL
+from common.config import RASTER_SCALE as S, DEFAULT_ALPHA
 from common.keys import SignBank
 from embed.typeset import render, rasterise
 from decode import locate, measure, score
@@ -9,22 +9,11 @@ from decode import locate, measure, score
 _LANG = {"en": "eng", "hi": "hin+eng"}
 
 class Decoder:
-    def __init__(self, layout, master_pages, key, centre_ids, delta, eps, n_null=N_NULL, alpha=DEFAULT_ALPHA,
-                 w_line=1.0, cache_dir="outputs/cache"):
+    def __init__(self, layout, master_pages, key, centre_ids, delta, eps, alpha=DEFAULT_ALPHA, w_line=1.0):
         self.layout, self.master_pages = layout, master_pages
-        self.key, self.delta, self.eps, self.alpha, self.w_line = key, delta, eps, alpha, w_line
+        self.delta, self.eps, self.alpha, self.w_line = delta, eps, alpha, w_line
         self.bank = SignBank(key, layout, centre_ids)
-        sig = repr((list(self.bank.gap_ids), list(self.bank.line_ids)))   # layout-aware cache key
-        h = hashlib.sha1((str(key) + sig + str(n_null)).encode()).hexdigest()[:12]
-        os.makedirs(cache_dir, exist_ok=True)
-        p = os.path.join(cache_dir, f"null_{h}.npz")
-        z = np.load(p) if os.path.exists(p) else None
-        if z is not None and z["g"].shape[1] == self.bank.S_gap.shape[1] and z["l"].shape[1] == self.bank.S_line.shape[1]:
-            self.null = _NB(z["g"], z["l"])
-        else:
-            nb = SignBank(key, layout, [f"__null__{i}" for i in range(n_null)])
-            np.savez_compressed(p, g=nb.S_gap, l=nb.S_line); self.null = _NB(nb.S_gap, nb.S_line)
-        self.marked_gap = self.bank.S_gap[0] != 0 if len(centre_ids) else None
+        self.marked_gap = self.bank.gap_pair >= 0
 
     # ------------------------------------------------------------------
     def decode(self, img, use_gap=True, use_line=True, debug=False, lang=None, localiser="ocr", ocr_scales=(1.5,), deskew=False):
@@ -104,30 +93,52 @@ class Decoder:
             if qs.sum() > 0:
                 lj = self.bank.line_index[(pg, ln["id"])]
                 r_line[lj] = np.clip(np.sum(qs * dy_r[ids]) / qs.sum() / self.eps, -2, 2)
-                q_line[lj] = min(1.0, qs.sum() / 4.0) * float(self.bank.S_line[0, lj] != 0)
-        T, den = score.scores(self.bank, r_gap, q_gap, r_line, q_line, self.w_line, use_gap, use_line)
-        T0, _ = score.scores(self.null, r_gap, q_gap, r_line, q_line, self.w_line, use_gap, use_line)
-        dec = score.decide(T, T0, self.alpha, min_den=6.0, den=den)
-        ids = self.bank.centre_ids
-        order_ = np.argsort(-T)[:5]
-        res.update(dec); res["best_centre"] = ids[dec["best"]]
-        res["ranking"] = [(ids[i], float(T[i])) for i in order_]
-        res["candidate_centres"] = [ids[i] for i in dec["candidates"]]
-        res["confidence"] = float(max(0.0, 1.0 - dec["p_best"]))
-        res["n_gaps"], res["n_lines"] = int((q_gap > 0).sum()), int((q_line > 0).sum())
+                q_line[lj] = min(1.0, qs.sum() / 4.0) * float(self.bank.line_pair[lj] >= 0)
+        res.update(self._judge(r_gap, q_gap, r_line, q_line, use_gap, use_line))
         res["blur_sigma_px"] = blur
-        if not dec["accept"]:
-            res["reason"] = "rejected: no statistically valid fingerprint (best score indistinguishable from wrong keys)"
         res["timing"]["total"] = time.time() - t0
+        T = res.pop("_T")
         if debug:
-            res["_debug"] = dict(H=H, words=words, dx=dx_r, dy=dy_r, q=q_w, norm=norm, T=T, T0=T0,
+            res["_debug"] = dict(H=H, words=words, dx=dx_r, dy=dy_r, q=q_w, norm=norm, T=T,
                                  r_gap=r_gap, q_gap=q_gap, r_line=r_line, q_line=q_line, page=pg)
         return res
 
-class _NB:
-    def __init__(self, g, l):
-        self.S_gap, self.S_line = g, l
-        self.centre_ids = list(range(len(g)))
+    def _judge(self, r_gap, q_gap, r_line, q_line, use_gap=True, use_line=True):
+        """Measurements -> scores, exact p-value, accept / reject, possible extra sources."""
+        ids = self.bank.centre_ids
+        T, den = score.scores(self.bank, r_gap, q_gap, r_line, q_line, self.w_line, use_gap, use_line)
+        amps = score.bit_amplitudes(self.bank, r_gap, q_gap, r_line, q_line, self.w_line, use_gap, use_line)
+        dec = score.decide(T, den, amps, self.alpha, min_den=6.0)
+        res = dict(dec, best_centre=ids[dec["best"]], ranking=[(ids[i], float(T[i])) for i in np.argsort(-T)[:5]],
+                   alpha=self.alpha, n_centres=len(ids), chance_match=score.odds_text(dec["p_best"]),
+                   n_gaps=int((q_gap > 0).sum()), n_lines=int((q_line > 0).sum()), lines_by_centre={}, reason=None, _T=T)
+        cands = list(dec["candidates"])
+        if dec["accept"] and use_gap:
+            cands, by = score.line_sources(self.bank, r_gap, q_gap, cands, self.alpha)
+            res["lines_by_centre"] = {ids[c]: n for c, n in by.items()}
+        res["candidate_centres"] = [ids[i] for i in cands]
+        if not dec["accept"]:
+            res["reason"] = "rejected: no statistically valid fingerprint (best score could be chance, or the secret key is not the one used for this case)"
+        return res
+
+    def decode_many(self, imgs, **kw):
+        """Several photos of ONE leaked copy -> (combined result, list of single-photo results with _debug).
+
+        Measurements of the same position are averaged by quality, so sending a photo twice adds nothing.  The exact p-value holds for
+        any set of photos.  If photos that are significant on their own name different centres, no combined verdict is given."""
+        singles = [self.decode(im, debug=True, **kw) for im in imgs]
+        ok = [r["_debug"] for r in singles if "_debug" in r]
+        if len(imgs) == 1 or not ok:
+            return {k: v for k, v in singles[0].items() if k != "_debug"}, singles
+        def merge(r, q):
+            Q = np.array([d[q] for d in ok]); R = np.array([d[r] for d in ok]); s = Q.sum(0)
+            return np.divide((Q * R).sum(0), s, out=np.zeros_like(s), where=s > 0), Q.max(0)
+        res = self._judge(*merge("r_gap", "q_gap"), *merge("r_line", "q_line")); res.pop("_T")
+        res["n_photos_used"] = len(ok); res["timing"] = dict(total=sum(r["timing"].get("total", r["timing"].get("ocr", 0)) for r in singles))
+        named = sorted({r["best_centre"] for r in singles if r["accept"]})
+        if len(named) > 1 and not set(named) <= set.intersection(*[set(r["candidate_centres"]) for r in singles if r["accept"]]):
+            res.update(accept=False, conflict=named, reason="the photos point to different centres (" + ", ".join(named) + "), so they are not all from one copy: check them separately")
+        return res, singles
 
 def build_master(paper, max_questions=None):
     pdf, layout = render(paper, None, max_questions)

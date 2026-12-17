@@ -18,6 +18,7 @@ class Degrade:
     light: float = 0.0             # lighting change strength 0..1 (gradient, vignette, gamma)
     jpeg: int | None = None        # JPEG quality applied to the photo (None = lossless)
     crop: tuple | None = None      # (x0,y0,x1,y1) in PAGE POINTS kept after capture
+    crop_exact: bool = False          # blank everything outside the crop region: an upright box around a tilted crop also shows parts of neighbouring lines
     whatsapp: bool = False         # post-crop: resize long side<=1600 and JPEG q=whatsapp_q
     whatsapp_q: int = 72
     background: bool = True        # dark table around the page
@@ -108,6 +109,9 @@ def photograph(page: np.ndarray, d: Degrade, page_size_pt, scale: float = RASTER
         q = cv2.perspectiveTransform(pts[None], H)[0]
         cx0, cy0 = np.maximum(np.floor(q.min(0)), 0).astype(int)
         cx1, cy1 = np.minimum(np.ceil(q.max(0)), [Wc, Hc]).astype(int)
+        if d.crop_exact:
+            keep = np.zeros(img.shape[:2], np.uint8); cv2.fillConvexPoly(keep, np.int32(np.round(q)), 1)
+            img = np.where(keep > 0, img, np.uint8(np.median(img[cy0:cy1, cx0:cx1])))
         img = img[cy0:cy1, cx0:cx1]
         info["crop_px"] = [int(cx0), int(cy0), int(cx1), int(cy1)]
         T = np.array([[1, 0, -cx0], [0, 1, -cy0], [0, 0, 1]], float)

@@ -1,13 +1,13 @@
 import io, json, time, zipfile, numpy as np, cv2, pytest
 from fastapi.testclient import TestClient
-import os
-os.environ["LEAKTRACE_DATA"] = "outputs/test_cases"
 from api.main import app
+from api import auth
 from embed.typeset import rasterise
 from degrade.simulate import Degrade, photograph
 
 def test_prepare_then_investigate():
-    c = TestClient(app)
+    auth.add_user("both", "test-password-123", ["preparer", "investigator"])
+    c = TestClient(app); assert c.post("/api/login", data={"user": "both", "password": "test-password-123"}).status_code == 200
     paper = json.load(open("data/mock_papers/english.json")); paper["questions"] = paper["questions"][:10]
     centres = "\n".join(["centre_id"] + [f"K{i:03d}" for i in range(6)])
     r = c.post("/api/prepare", files={"paper": ("p.json", json.dumps(paper)), "centres": ("c.csv", centres)}, data={"key": "api-test-secret-key", "lang": "en"})
@@ -25,8 +25,8 @@ def test_prepare_then_investigate():
     ok, buf = cv2.imencode(".jpg", img)
     r = c.post("/api/decode", files={"photo": ("leak.jpg", buf.tobytes(), "image/jpeg")}, data={"case_id": cid, "key": "api-test-secret-key"})
     assert r.status_code == 200, r.text
-    out = r.json(); res = out["result"]
-    assert res["accept"] and res["best_centre"] == "K004" and out["overlay"].startswith("data:image/jpeg")
+    out = r.json(); res = out["result"]; ov = out["photos"][0]["overlay"]
+    assert res["accept"] and res["best_centre"] == "K004" and ov.startswith("data:image/jpeg")
     assert "NOT PROOF" in out["notice"]
     # wrong key must not identify anybody
     r2 = c.post("/api/decode", files={"photo": ("leak.jpg", buf.tobytes(), "image/jpeg")}, data={"case_id": cid, "key": "another-wrong-secret-key"})
