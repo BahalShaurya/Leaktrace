@@ -311,3 +311,24 @@ still exceed the budget on a giant page: pages with an invalid size, or that
 would need under 100 dpi to fit 12 MP (over ~34 x 34 inches), are now
 refused. Tests cover a UTF-16 hidden DTD, a 30-inch page within budget, a
 200-inch page refused and the line cap. test_paper_import + test_security: 47 passed.
+
+## 17 December 2026 · E16 full rerun on TrOCR (Claude)
+
+E16 full rerun on TrOCR (all 172 GNHK test photos; outputs/e16, old reader in
+outputs/e16_mobile):
+
+| | Old PP-OCRv5 mobile | TrOCR |
+| --- | --- | --- |
+| Words recovered (page) | 40.9% | 58.8% |
+| Single words exact (first 16 per page) | 38.0% | 45.4% |
+| Character error, mean / median | 38.4% / 30.4% | 44.1% / 32.6% |
+| Pages with inserted text (CER > 100%) | 7 | 17 |
+| Collage quiz pages traced | 0/30, 0 wrong | 0/30, 0 wrong |
+
+TrOCR gets more words right on 137 of 172 pages (fewer on 31). Its
+character error is higher because when it is wrong it writes fluent wrong
+words, and on 17 pages it invented extra lines. For LeakTrace, which matches
+whole phrases, words right matters most, so TrOCR stays the default when
+installed; reviewers must delete invented lines (they are usually flagged
+uncertain). The single-word metric uses the first 16 words of each page
+because TrOCR on every crop costs ~100 s a page.

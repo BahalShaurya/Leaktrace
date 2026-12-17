@@ -107,6 +107,24 @@ the API. It did not click through the new React screens.
   most words. The withholding rule held (no false centre). E15's 30/30 used
   computer fonts and overstates real performance.
   Run: `python -m eval.e16_real_handwriting <gnhk folder> [--tracing-only]`.
+- E16 full rerun on TrOCR (all 172 GNHK test photos; outputs/e16, old reader in
+  outputs/e16_mobile):
+  
+  | | Old PP-OCRv5 mobile | TrOCR |
+  | --- | --- | --- |
+  | Words recovered (page) | 40.9% | 58.8% |
+  | Single words exact (first 16 per page) | 38.0% | 45.4% |
+  | Character error, mean / median | 38.4% / 30.4% | 44.1% / 32.6% |
+  | Pages with inserted text (CER > 100%) | 7 | 17 |
+  | Collage quiz pages traced | 0/30, 0 wrong | 0/30, 0 wrong |
+  
+  TrOCR gets more words right on 137 of 172 pages (fewer on 31). Its
+  character error is higher because when it is wrong it writes fluent wrong
+  words, and on 17 pages it invented extra lines. For LeakTrace, which matches
+  whole phrases, words right matters most, so TrOCR stays the default when
+  installed; reviewers must delete invented lines (they are usually flagged
+  uncertain). The single-word metric uses the first 16 words of each page
+  because TrOCR on every crop costs ~100 s a page.
   GNHK is not redistributed; it was downloaded to ../datasets/gnhk.
 
 ## Commands from the project root in PowerShell

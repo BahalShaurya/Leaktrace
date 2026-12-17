@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from common.classroom import CENTRES, questions, trace
-from decode.handwriting import infer, models, transcribe
+from decode.handwriting import infer, models, read_lines, transcribe, trocr
 
 
 def norm(text):
@@ -61,6 +61,9 @@ def read_word(crop):
     return "".join(chars[i] for i in ids[keep]).strip()
 
 
+WORD_SAMPLE = 16  # isolated-word check: first words of each page, one TrOCR batch (all crops take ~100 s a page)
+
+
 def part_a(folder, out):
     rows = []
     for jpg in sorted(glob.glob(str(folder / "test" / "*.jpg"))):
@@ -68,8 +71,11 @@ def part_a(folder, out):
         words = labels(jpg[:-4] + ".json")
         truth = norm(" ".join(w["text"] for w in words))
         crops = [(w["text"], image[max(0, w["box"][1]):w["box"][3], max(0, w["box"][0]):w["box"][2]]) for w in words]
-        crop_ok = sum(norm(read_word(c)) == norm(t) for t, c in crops if c.size and norm(t))
-        crop_n = sum(1 for t, c in crops if c.size and norm(t))
+        crops = [(t, c) for t, c in crops if c.size and norm(t)][:WORD_SAMPLE]
+        # Same reader as the page path: TrOCR when installed (one batch per page), else PP-OCRv5 mobile.
+        read = [t for t, _ in read_lines([c for _, c in crops], trocr())] if trocr() and crops else [read_word(c) for _, c in crops]
+        crop_ok = sum(norm(got) == norm(t) for (t, _), got in zip(crops, read))
+        crop_n = len(crops)
         try:
             got = norm(" ".join(line["text"] for line in transcribe(image)))
             error = None
