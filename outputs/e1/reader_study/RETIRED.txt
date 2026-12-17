@@ -1,0 +1,2 @@
+Do not use this kit with volunteers: its answer key (trials_key.csv) is public in this repository.
+Make a fresh, private one with:  python -m eval.reader_study generate

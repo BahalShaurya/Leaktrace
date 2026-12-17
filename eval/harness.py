@@ -31,7 +31,7 @@ class Env:
         self.paper = json.load(open(os.path.join(ROOT, f"data/mock_papers/{'english' if lang=='en' else 'hindi'}.json")))
         self.pdf, self.layout, self.master = build_master(self.paper)
         self.ids = [f"C{i:04d}" for i in range(n_centres)]
-        self.dec = Decoder(self.layout, self.master, key, self.ids, delta, eps, cache_dir="outputs/cache")
+        self.dec = Decoder(self.layout, self.master, key, self.ids, delta, eps)
         self.bank = self.dec.bank
         os.makedirs(CACHE, exist_ok=True)
 
@@ -81,9 +81,9 @@ def variants(dbg, env, delta, eps):
     out = {}
     for name, (ug, ul) in dict(both=(True, True), gap_only=(True, False), line_only=(False, True)).items():
         T, den = score.scores(env.bank, dbg["r_gap"], dbg["q_gap"], dbg["r_line"], dbg["q_line"], env.dec.w_line, ug, ul)
-        T0, _ = score.scores(env.dec.null, dbg["r_gap"], dbg["q_gap"], dbg["r_line"], dbg["q_line"], env.dec.w_line, ug, ul)
-        d = score.decide(T, T0, env.dec.alpha, min_den=6.0, den=den)
-        zall = (T - T0.mean()) / (T0.std() + 1e-12)
+        amps = score.bit_amplitudes(env.bank, dbg["r_gap"], dbg["q_gap"], dbg["r_line"], dbg["q_line"], env.dec.w_line, ug, ul)
+        d = score.decide(T, den, amps, env.dec.alpha, min_den=6.0)
+        zall = T / d["sigma_null"]
         out[name] = dict(best=d["best"], accept=d["accept"], p_best=d["p_best"], z=d["z_best"], T_best=d["T_best"], sd=d["sigma_null"], den=float(den), T=T, zall=zall)
     return out
 

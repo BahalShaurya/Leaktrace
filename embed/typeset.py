@@ -5,9 +5,10 @@ Copy    : IDENTICAL html, but selected spans get `position:relative; left:dx; to
           Relative positioning does not change flow, so line breaks / justification are untouched.
 """
 from __future__ import annotations
-import html as _html, json
+import html as _html, io
 import numpy as np
 import pymupdf
+from PIL import Image
 from weasyprint import HTML
 from common.config import PX_TO_PT, RASTER_SCALE
 
@@ -119,3 +120,17 @@ def rasterise(pdf_bytes: bytes, scale: float = RASTER_SCALE, page: int | None = 
         pm = p.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csGRAY, alpha=False)
         out.append(np.frombuffer(pm.samples, dtype=np.uint8).reshape(pm.height, pm.width).copy())
     return out
+
+PRINT_DPI = 600
+
+def to_image_pdf(pdf_bytes: bytes, dpi: int = PRINT_DPI) -> bytes:
+    """Same pages as 1-bit images at printer resolution: no text, fonts or word coordinates are left in the file.
+    (The shifts are still visible in the picture itself, so this raises the effort of reading them; it is not a lock.)"""
+    src = pymupdf.open(stream=pdf_bytes, filetype="pdf"); out = pymupdf.open()
+    for p in src:
+        pm = p.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY, alpha=False)
+        g = np.frombuffer(pm.samples, dtype=np.uint8).reshape(pm.height, pm.width)
+        buf = io.BytesIO(); Image.fromarray(g > 127).save(buf, "PNG")
+        out.new_page(width=p.rect.width, height=p.rect.height).insert_image(p.rect, stream=buf.getvalue())
+    out.set_metadata({})
+    return out.tobytes(deflate=True)

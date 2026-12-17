@@ -1,0 +1,32 @@
+"""Printable investigation report (PDF) for one saved result."""
+import time, html
+from weasyprint import HTML
+from weasyprint.urls import URLFetcher
+
+CSS = """@page{size:A4;margin:18mm 16mm;@bottom-center{content:"LeakTrace - investigative lead, not proof - " counter(page) " / " counter(pages);font-size:8pt;color:#555}}
+body{font-family:'Liberation Sans','FreeSans',sans-serif;font-size:10pt;line-height:1.45;color:#16202c}h1{font-size:18pt;margin:0 0 2mm}h2{font-size:12pt;margin:6mm 0 2mm;border-bottom:.8pt solid #c9d2dc;padding-bottom:1mm;break-after:avoid}
+.verdict{border:1.2pt solid;border-radius:3mm;padding:4mm;margin:4mm 0}.ok{border-color:#1f7a4d;background:#eef8f2}.no{border-color:#8a5a00;background:#fdf6e6}.verdict b{font-size:14pt}
+table{border-collapse:collapse;width:100%;font-size:9pt}td,th{border-bottom:.5pt solid #d5dce4;padding:1.6mm 2mm;text-align:left;vertical-align:top}code{font-size:7.5pt;word-break:break-all}img{max-width:100%;max-height:200mm;margin-top:2mm}.fig{break-inside:avoid}.sign td{height:12mm}"""
+
+def build(r: dict) -> bytes:
+    e = lambda x: html.escape(str(x if x is not None else "-")); x = r["result"]; when = time.strftime("%d %B %Y, %H:%M UTC", time.gmtime(r["created"]))
+    if x["accept"]:
+        others = [c for c in x["candidate_centres"] if c != x["best_centre"]]
+        v = (f"<div class='verdict ok'><b>Most probable source: {e(x['best_centre'])}</b><p>If the photographed copy had not belonged to any of the {e(x['n_centres'])} listed centres, the chance of "
+             f"a match this strong would be {e(x['chance_match'])}. This is not the probability that the centre is guilty.</p>"
+             + (f"<p><b>Other centres whose pattern is also present: {e(', '.join(others))}.</b> The leaked copy may have been made from several copies.</p>" if others else "") + "</div>")
+    else:
+        v = f"<div class='verdict no'><b>No centre identified</b><p>{e(x['reason'])}. Nothing should be inferred about any centre from this result.</p></div>"
+    rank = "".join(f"<tr><td>{i}</td><td>{e(c)}</td><td>{t:.3f}</td></tr>" for i, (c, t) in enumerate(x["ranking"] or [], 1)) if x["accept"] else ""
+    ph = "".join(f"<tr><td>{i}</td><td>{e(p['name'])}</td><td>{e((p['page'] + 1) if p['page'] is not None else None)}</td><td>{e(p['n_gaps'] or 0)} gaps, {e(p['n_lines'] or 0)} lines</td>"
+                 f"<td>{'matches ' + e(p['best_centre']) if p['accept'] else 'not enough on its own' if p['n_gaps'] else 'could not be read'}</td><td><code>{e(p['sha256'])}</code></td></tr>" for i, p in enumerate(r["photos"], 1))
+    figs = "".join(f"<div class='fig'><h2>Photo {i}: measured shifts</h2><img src='{p['overlay']}'></div>" for i, p in enumerate(r["photos"], 1) if p["overlay"])
+    doc = f"""<html><head><meta charset='utf-8'><title>LeakTrace report {e(r['id'])}</title><style>{CSS}</style></head><body><h1>Leak investigation report</h1>
+<table><tr><th>Report</th><td>{e(r['id'])}</td><th>Date</th><td>{e(when)}</td></tr><tr><th>Case</th><td>{e(r['case_id'])}</td><th>Investigator</th><td>{e(r['by'])}</td></tr>
+<tr><th>Paper</th><td colspan='3'>{e(r['case_title'])}</td></tr><tr><th>Note</th><td colspan='3'>{e(r['note'] or '-')}</td></tr></table>{v}
+{f"<h2>Closest centres</h2><table><tr><th>#</th><th>Centre</th><th>Score (1 = perfect match)</th></tr>{rank}</table>" if rank else ""}
+<h2>Photos examined</h2><table><tr><th>#</th><th>File</th><th>Page</th><th>Measured</th><th>On its own</th><th>SHA-256</th></tr>{ph}</table>
+<h2>How to read this</h2><p>LeakTrace compares tiny word and line shifts in the photo with the pattern secretly assigned to each centre. A result is accepted only when the chance of a false match is below {e(r['alpha'])} for the whole list;
+this limit is fixed by the server. Family-wise p = {f"{x['p_best']:.2e}" if x['p_best'] is not None else '-'}.</p><p><b>Limits.</b> {e(r['disclaimer'])} Accuracy has so far been measured in simulation only. Use this result as a lead to be confirmed by other evidence.</p>
+<h2>Reviewed by</h2><table class='sign'><tr><th>Name</th><td></td><th>Signature</th><td></td><th>Date</th><td></td></tr></table>{figs}</body></html>"""
+    return HTML(string=doc, url_fetcher=URLFetcher(allowed_protocols=("data",))).write_pdf()      # never loads anything from outside

@@ -25,7 +25,7 @@ def tbl(path, i, small=True, cls=""):
     h = "<table class='%s'><thead><tr>%s</tr></thead><tbody>" % (cls, "".join(f"<th>{html.escape(c)}</th>" for c in rows[0]))
     for r in rows[1:]:
         h += "<tr>" + "".join(f"<td>{html.escape(c)}</td>" for c in r) + "</tr>"
-    return h + "</tbody></table>"
+    return h.replace("**", "") + "</tbody></table>"
 
 def img(path, w="100%", cap=""):
     if not os.path.exists(path): return f"<p><i>[figure {path} not available]</i></p>"
@@ -58,6 +58,31 @@ def e3(path, nl_, q):
     return sum(1 for r in rs if r["accept"] and r["best"] == ids[r["job"]["ci"]]), len(rs)
 a1, b1 = e3(f"{O}/e3/e3_results.jsonl", 4, "nominal"); a2, b2 = e3(f"{O}/e3/e3_results_v2.jsonl", 4, "nominal")
 pk, pn = a1 + a2, b1 + b2; plo, phi = wilson(pk, pn)
+NTESTS = int(os.environ.get("LEAKTRACE_NTESTS", "0")) or "All"
+def rerun(f):
+    old = {}
+    for p in ([f"{O}/e2/e2_results.jsonl"] if f == "e2" else [f"{O}/e3/e3_results.jsonl"]):
+        for l in open(p):
+            r = json.loads(l)
+            if "error" not in r: old[r["job"]["id"]] = r
+    new = [r for r in map(json.loads, open(f"{O}/rerun_exact_p/{f}.jsonl")) if "error" not in r and r["job"]["id"] in old]
+    return [(old[r["job"]["id"]], r) for r in new]
+def right(r): return bool(r["accept"]) and r["best"] == ids[r["job"]["ci"]]
+R2, R3 = rerun("e2"), rerun("e3")
+def rows2():
+    G = [("20 photo conditions", lambda c: c != "PLAIN page" and not c.startswith(("valid", "delta")), 1), ("offset-size sweep", lambda c: c.startswith("delta"), 1), ("innocent photos accepted", lambda c: c == "PLAIN page" or c.startswith("valid"), 0)]
+    h = ""
+    for n, t, g in G:
+        S = [(a, b) for a, b in R2 if t(a["job"]["cond"])]; k = right if g else (lambda r: bool(r["accept"]))
+        h += f"<tr><td>E2, {n}</td><td>{sum(k(a) for a, _ in S)}/{len(S)}</td><td>{sum(k(b) for _, b in S)}/{len(S)}</td></tr>"
+    for q in ("nominal", "hard"):
+        for nl_ in (2, 3, 4, 6, 12):
+            S = [(a, b) for a, b in R3 if a["job"]["exp"] == "e3A" and a["job"]["cond"] == q and a["job"]["n_lines"] == nl_]
+            h += f"<tr><td>E3, {q} photo, {nl_} lines</td><td>{sum(right(a) for a, _ in S)}/{len(S)}</td><td>{sum(right(b) for _, b in S)}/{len(S)}</td></tr>"
+    return h
+wrong_new = sum(bool(b["accept"]) and not right(b) for a, b in R2 + R3 if a["job"]["cond"] != "PLAIN page" and not a["job"]["cond"].startswith("valid"))
+E6R = [r for r in map(json.loads, open(f"{O}/e6/e6_results.jsonl")) if "error" not in r and r["job"]["kind"] != "genuine" and r["scored"]]
+n_list = sum(len(r["lists"]) for r in E6R); n_false = sum(p < 1e-3 for r in E6R for p in r["lists"])
 CSS = """
 @page { size: A4; margin: 17mm 16mm 18mm 16mm; @bottom-center { content: counter(page) " / " counter(pages) "  ·  LeakTrace — investigative lead, not proof"; font-size: 7.5pt; color:#666 } }
 body { font-family: 'Liberation Serif', serif; font-size: 10pt; line-height: 1.38; color:#111; text-align: justify }
@@ -65,7 +90,7 @@ h1 { font-size: 19pt; margin: 0 0 2pt 0 } h2 { font-size: 12.5pt; margin: 11pt 0
 h3 { font-size: 10pt; margin: 7pt 0 2pt 0; color:#2a4365; break-after: avoid }
 .sub { color:#4a5568; font-size: 9.5pt; margin-bottom: 6pt } p { margin: 3pt 0 } ul { margin: 2pt 0 3pt 14pt; padding: 0 } li { margin: 1pt 0 }
 table { border-collapse: collapse; width: 100%; font-family: 'Liberation Sans', sans-serif; font-size: 7.5pt; margin: 4pt 0 5pt 0 } tr { break-inside: avoid }
-th { background:#e2e8f0; text-align:left; padding: 1.5pt 3pt; border:0.4pt solid #a0aec0 } td { padding: 1.2pt 3pt; border:0.4pt solid #cbd5e0 }
+th { background:#e2e8f0; text-align:left; padding: 1.5pt 3pt; border:0.4pt solid #a0aec0 } td { text-align:left; padding: 1.2pt 3pt; border:0.4pt solid #cbd5e0 }
 figure { margin: 3pt 0; text-align:center; break-inside: avoid } figcaption { font-size: 7.6pt; color:#4a5568; text-align:center; margin-top:1pt }
 .box { border: 1pt solid #2b6cb0; background:#ebf4ff; padding: 5pt 7pt; margin: 5pt 0; font-size: 9.6pt }
 .warn { border: 1pt solid #b7791f; background:#fffbea; padding: 4pt 7pt; margin: 5pt 0; font-size: 9pt }
@@ -79,7 +104,7 @@ PIPE = """<svg viewBox="0 0 760 118" style="width:100%"><defs><marker id="a" mar
 <rect x="260" y="8" width="104" height="46" rx="5" fill="#f0fff4" stroke="#2f855a"/><text x="312" y="26" text-anchor="middle">2 match words to</text><text x="312" y="39" text-anchor="middle">master (sequence</text><text x="312" y="50" text-anchor="middle">align) + RANSAC H</text>
 <rect x="388" y="8" width="104" height="46" rx="5" fill="#f0fff4" stroke="#2f855a"/><text x="440" y="26" text-anchor="middle">3 sub-pixel shift of</text><text x="440" y="39" text-anchor="middle">every word vs master</text><text x="440" y="50" text-anchor="middle">(ECC) + trend removal</text>
 <rect x="516" y="8" width="104" height="46" rx="5" fill="#f0fff4" stroke="#2f855a"/><text x="568" y="26" text-anchor="middle">4 r_j per gap / line</text><text x="568" y="39" text-anchor="middle">T(c) = Σ q s r / Σ q</text><text x="568" y="50" text-anchor="middle">for all centres</text>
-<rect x="644" y="8" width="112" height="46" rx="5" fill="#fffbea" stroke="#b7791f"/><text x="700" y="26" text-anchor="middle">5 p-value vs wrong</text><text x="700" y="39" text-anchor="middle">keys → ACCEPT +</text><text x="700" y="50" text-anchor="middle">confidence / REJECT</text>
+<rect x="644" y="8" width="112" height="46" rx="5" fill="#fffbea" stroke="#b7791f"/><text x="700" y="26" text-anchor="middle">5 exact chance of a</text><text x="700" y="39" text-anchor="middle">false match → name</text><text x="700" y="50" text-anchor="middle">centre / REJECT</text>
 <g stroke="#2d3748" stroke-width="1.2" marker-end="url(#a)"><line x1="108" y1="31" x2="130" y2="31"/><line x1="236" y1="31" x2="258" y2="31"/><line x1="364" y1="31" x2="386" y2="31"/><line x1="492" y1="31" x2="514" y2="31"/><line x1="620" y1="31" x2="642" y2="31"/></g>
 <rect x="260" y="74" width="232" height="34" rx="5" fill="#faf5ff" stroke="#6b46c1"/><text x="376" y="89" text-anchor="middle">Authorities' unmodified master (layout JSON + raster)</text><text x="376" y="102" text-anchor="middle">non-blind decoding · deterministic · no learned model decides</text>
 <g stroke="#6b46c1" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#a)"><line x1="330" y1="74" x2="318" y2="56"/><line x1="420" y1="74" x2="436" y2="56"/></g></g></svg>"""
@@ -91,8 +116,9 @@ TOC = f"""
 
 <h2>Summary</h2>
 <div class="box">
-<b>What was built.</b> A typesetting engine that gives each centre's copy a keyed pattern of tiny word-gap and line-position shifts (default ±0.30 pt, provisional); a deterministic decoder (OCR only locates words; no learned model decides) that takes a degraded, cropped photo and scores every centre against the unmodified master, reports a wrong-key-calibrated p-value, and <i>rejects</i> photos without a valid fingerprint; a degradation simulator; five experiments; a FastAPI + React app (paper preparation, investigation dashboard with overlay); a reader-study kit and a real-photo protocol. {sum(1 for _ in open('tests/test_core.py') if _.startswith('def test_')) + 1} automated tests pass.<br>
-<b>Headline results (simulation).</b> Full-page photos: <b>{n_ok}/{n_gen}</b> correct and accepted across 20 degradation/printer/paper-warp conditions (Wilson 95% CI {100*lo_g:.1f}–{100*hi_g:.1f}%), <b>{n_wrong} wrong accepts</b>; false accepts on plain pages {sum(r['accept'] for r in pl)}/{len(pl)} and on valid copies of unlisted centres {sum(r['accept'] for r in un)}/{len(un)}. Partial leaks: at α=10<sup>-3</sup> over 200 centres a photo needs about <b>4 text lines</b> at phone quality ({pk}/{pn} correct at 4 lines, pooled over two runs; CI {100*plo:.0f}–{100*phi:.0f}%) and about <b>20 lines</b> for a low-resolution WhatsApp-compressed image — where the limit is OCR/alignment, not the fingerprint. A header serial or 2 cm QR code, read perfectly on clean whole pages, was recovered from only 0–29% (header) and 0–14% (QR) of the same random crop windows. Hindi matches English on full pages; short Hindi crops fall below the significance floor sooner. Added random jitter ≤0.4 pt, rescaling, JPEG q15, sharpening and 90°/180° rotation do not defeat it; ≥0.8 pt jitter and retyping do.<br>
+<b>What was built.</b> A typesetting engine that gives each centre's copy a keyed pattern of tiny word-gap and line-position shifts (default ±0.30 pt, provisional); a deterministic decoder (OCR only locates words; no learned model decides) that takes a degraded, cropped photo and scores every centre against the unmodified master, reports the exact chance of a false match, and <i>rejects</i> photos without a valid fingerprint; a degradation simulator; eight experiments; a FastAPI + React app (paper preparation, investigation dashboard with overlay); accounts and an activity log; a print-test kit, a reader-study kit and a real-photo protocol. {NTESTS} automated tests pass.<br>
+<b>Headline results (simulation).</b> Full-page photos: <b>{n_ok}/{n_gen}</b> correct and accepted across 20 degradation/printer/paper-warp conditions (Wilson 95% CI {100*lo_g:.1f}–{100*hi_g:.1f}%), <b>{n_wrong} wrong accepts</b>; false accepts on plain pages {sum(r['accept'] for r in pl)}/{len(pl)} and on valid copies of unlisted centres {sum(r['accept'] for r in un)}/{len(un)}. Partial leaks: at α=10<sup>-3</sup> over 200 centres a photo needs about <b>4 text lines</b> at phone quality ({pk}/{pn} correct at 4 lines, pooled over two runs; CI {100*plo:.0f}–{100*phi:.0f}%) and <b>8–12 lines</b> for a low-resolution WhatsApp-compressed image (26/30 at 8 lines, 30/30 at 12; corrected experiment, §4.3), where the limit is reading the text, not the fingerprint. Several small clear crops can be combined: three 2-line crops identified the centre in 23/24 sets. <b>False matches:</b> about 1 in {round(n_list / n_false):,} checks of innocent photos named a centre, within the designed limit of 1 in 1,000 (§4.7). A header serial or 2 cm QR code, read perfectly on clean whole pages, was recovered from only 0–29% (header) and 0–14% (QR) of the same random crop windows. Hindi matches English on full pages; short Hindi crops fall below the significance floor sooner. Added random jitter ≤0.4 pt, rescaling, JPEG q15, sharpening and 90°/180° rotation do not defeat it; ≥0.8 pt jitter and retyping do.<br>
+<b>Known weakness.</b> Anyone who holds a copy and looks for uneven word gaps can find the marks and remove them (§4.10).<br>
 <b>What is not established.</b> Whether ±0.30 pt (or any value) is unnoticeable to people (E1 human half); how a real laser printer, real paper and real phones perform; the offset size to ship.
 </div>
 
@@ -107,7 +133,7 @@ TOC = f"""
 <h3>2.2  Decoding</h3>
 {PIPE}
 <p>Steps: (1) illumination flattening and Tesseract word boxes (eng or hin+eng) — OCR is used only to find where words are; (2) tokens are matched to the master by sequence alignment (script-tolerant skeletons), the page is voted, a homography (affine for few anchors) is fitted with RANSAC; (3) the photo is rectified to the master raster at 4 px/pt, the master is blurred to the photo's estimated sharpness, and each word's sub-pixel displacement is measured by ECC translation on a tight word patch; a robust low-order residual trend (affine, quadratic with ≥160 words) absorbs lens/paper distortion; (4) the offset at gap j is r<sub>j</sub> = (dx<sub>k+1</sub>−dx<sub>k</sub>)/δ and at line j the weighted mean dy/ε, clipped to ±2; quality q<sub>j</sub> ∈ [0,1] comes from the ECC correlation of the words involved; (5) for every centre <b>T(c) = Σ q<sub>j</sub> s<sub>j</sub>(c) r<sub>j</sub> / Σ q<sub>j</sub></b>.</p>
-<p><b>Decision.</b> The null distribution is the same statistic computed on the <i>same</i> measurements with 4000 wrong keys (random unlisted centre ids). The single-centre p-value is empirical when at least 5 null scores exceed it and a Gaussian-tail extrapolation otherwise; it is multiplied by N (Bonferroni). The photo is accepted only if the family-wise p &lt; α (default 10<sup>-3</sup>) and enough marked positions were measured; otherwise it is <b>rejected</b> and nothing is inferred. Reported confidence is 1−p, with the margin to the runner-up in null σ. Several significant centres are returned as a candidate set (collusion). If the upright page is unreadable the decoder tries 90/180/270° rotations. <b>Significance floor:</b> for a noise-free match with B independent bits, z ≈ √B; accepting at α=10<sup>-3</sup> over N=200 needs z ≥ Φ<sup>-1</sup>(1−α/N) = 4.4, i.e. B ≥ 19.4 bits ≈ 39 marked gaps ≈ 4 lines.</p>
+<p><b>Decision.</b> For a centre whose copy was <i>not</i> photographed, the keyed signs are independent fair coin flips given the photo. The chance that such a centre reaches a score T is therefore exact: it is the tail of Σ ±a<sub>b</sub> over all sign patterns, where a<sub>b</sub> is the weight of bit b in this photo, and it is computed by dynamic programming. It is multiplied by N (Bonferroni). The photo is accepted only if this family-wise p is below α = 10<sup>-3</sup>, fixed on the server, and enough marked positions were measured; otherwise it is <b>rejected</b> and nothing is inferred. The app shows how often such a match would appear by chance, never a "confidence" percentage. <b>Change:</b> the first version estimated p from 4000 wrong keys with a Gaussian tail and showed 1−p as confidence. Tables E1–E5 below were produced with that version; §4.6 compares the two on the same photos. If the upright page is unreadable the decoder tries 90/180/270° rotations. <b>Significance floor:</b> for a noise-free match with B independent bits, z ≈ √B; accepting at α=10<sup>-3</sup> over N=200 needs z ≥ Φ<sup>-1</sup>(1−α/N) = 4.4, i.e. B ≥ 19.4 bits ≈ 39 marked gaps ≈ 4 lines.</p>
 <h3>2.3  Reproducibility and tests</h3>
 <p>Python 3.13, pinned <code>requirements.txt</code>, fixed seed (20261031), one <code>make</code> target per stage; every trial is stored as JSONL. Experiments use a key different from the one used while building the decoder. Tests: key→sign determinism and independence, exact embedded offsets, justified margins preserved, no re-shaping, embed→decode round trip on 10 centres with no degradation (100%), score grows with visible lines, accuracy does not improve with more blur, plain pages and non-paper images rejected, Hindi shaping preserved, and an end-to-end API test (prepare → photo → decode → overlay; wrong key rejected).</p>
 
@@ -119,7 +145,7 @@ E1 = f"""
 <h2>4  Results</h2>
 <h3>4.1  E1 — Visibility</h3>
 <p><b>Objective half (done).</b> SSIM between the plain page and a fingerprinted page, restricted to text-line regions at 4 px/pt, falls from 0.98–1.00 (δ=0.05 pt) through 0.91 (δ=0.30, English) / 0.87 (Hindi) to 0.77 / 0.65 at 1.0 pt (Fig. 1); at δ=0.30 about 9–11% of text-line pixels change by more than 16 grey levels. SSIM and pixel change are <i>proxies</i>: they say the page changed, not whether a reader notices.</p>
-<p><b>Human half (kit built, not run).</b> <code>eval/reader_study.py</code> produces a self-contained HTML study (56 two-alternative forced-choice trials, English and Hindi × 7 offset levels × 4 repetitions, randomised sides, real size, anonymous, results downloaded as CSV), an answer key, a printable PNG set for the print variant, and an analysis script that reports accuracy per level with Wilson intervals and an exact binomial test against chance, and picks the largest unnoticed δ. It needs ≥20 volunteers and instructor approval. <b>Until it is run, δ=ε=0.30 pt is an engineering default with no visibility evidence behind it.</b></p>
+<p><b>Human half (kit built, not run).</b> <code>eval/reader_study.py</code> produces a self-contained HTML study (56 two-alternative forced-choice trials, English and Hindi × 7 offset levels × 4 repetitions, randomised sides, real size, anonymous, results downloaded as CSV), an answer key, a printable PNG set for the print variant, and an analysis script that reports accuracy per level with Wilson intervals and an exact binomial test against chance, and picks the largest unnoticed δ. The first kit is retired because its answer key was published with the code; new kits are random and keep the key in a private folder. It needs ≥20 volunteers and instructor approval. <b>Until it is run, δ=ε=0.30 pt is an engineering default with no visibility evidence behind it.</b></p>
 <div class="two">{img(f"{O}/e1/e1_ssim.png", "100%", "Fig. 1. E1 objective: SSIM and changed-pixel share vs offset size (δ=ε).")}{img(f"{O}/e1/fig_hi_plain_fingerprinted_diff.png", "100%", "Fig. 2. Hindi, δ=0.30 pt: plain (top), fingerprinted (middle), difference ×1 (bottom). Not distinguishable by eye at this magnification; the difference panel shows edge residue only.")}</div>
 <div class="find"><b>Finding.</b> The simulator (E2b below) decodes at offsets as small as 0.05 pt, so detectability is not what limits δ; <b>visibility is</b>. The study should therefore pick the smallest offset that keeps comfortable margin on real prints, not the largest invisible one.</div>
 
@@ -130,7 +156,7 @@ E1 = f"""
 <div class="find"><b>Finding.</b> {n_ok}/{n_gen} correct and accepted, {n_wrong} wrong accepts, over conditions as severe as blur σ=3 px, JPEG q20, 600 px width, 8° rotation with strong perspective, 15-level noise, WhatsApp compression, 0.2 pt print jitter, 1 pt paper warp and 0.5 pt feed error. The one miss (noise σ=15) was <i>rejected</i>, not misattributed. Because trials are few, this supports “rarely fails in these conditions”, not a rate of 100%.</div>
 <h3>False accepts, channel ablation and baselines</h3>
 {tbl(f"{O}/e2/e2_tables.md", 1)}
-<p><b>False accept.</b> {sum(r['accept'] for r in pl)}/{len(pl)} plain-page photos and {sum(r['accept'] for r in un)}/{len(un)} valid copies of centres <i>not</i> on the list were accepted (upper 95% bounds 3.1% and 8.8%). With these sample sizes the design level α=10<sup>-3</sup> cannot be verified empirically; it follows from the wrong-key null (median best-of-200 z on plain pages was 2.67, i.e. no inflation visible).</p>
+<p><b>False accept.</b> {sum(r['accept'] for r in pl)}/{len(pl)} plain-page photos and {sum(r['accept'] for r in un)}/{len(un)} valid copies of centres <i>not</i> on the list were accepted (upper 95% bounds 3.1% and 8.8%). These samples are too small to verify α=10<sup>-3</sup>; E6 (§4.7) does that with about 4,000 photos.</p>
 <p><b>Channel ablation</b> (same measurements, three scorers; table above). The gap channel alone identifies everything the combined decoder does; the line channel alone carries only one bit per pair of lines (≈14 bits per page) and cannot reach α=10<sup>-3</sup> over 200 centres from one page — its top-1 is shown in the table. It still ranks the correct centre first in 98% of full-page trials (table), but <b>in simulation it adds nothing the gap channel does not already provide</b>; since it is itself a visible change it could be dropped unless real photos show the gap channel to be unreliable.</p>
 <p><b>Header-only mark baseline</b> (serial in the page header on every page, read by the same OCR) and <b>QR baseline</b> (2 cm code, either OpenCV or zxing counts) on <i>full-page</i> photos:</p>
 {tbl(f"{O}/e2/e2_tables.md", 3)}
@@ -147,6 +173,8 @@ E3 = f"""
 {tbl(f"{O}/e3/e3_tables.md", 0)}
 {img(f"{O}/e3/e3_partial.png", "86%", "Fig. 4. E3. Left: accuracy vs visible lines (line-aligned crops). Right: random rectangular windows, same photos for all three methods (nominal quality).")}
 <div class="find"><b>Finding.</b> At phone quality the smallest crop reaching ≥90% is <b>4–6 lines</b> (pooled over both runs: {pk}/{pn} at 4 lines, CI {100*plo:.0f}–{100*phi:.0f}%; 100% from 6 lines); 3 lines are <i>correctly identified before the significance test in 14/14 trials</i> but only 29% (v1.1) / 14% (v2) clear α=10<sup>-3</sup> — exactly the information floor of §2.2 (≈19 bits needed, ≈15 available). For the low-resolution WhatsApp-style photo, crops of ≤4 lines yield a median of only 0–18 measurable positions — the OCR cannot read ~5 px text, so the failure is <b>alignment</b>, not statistics — and 12 lines give 86%; ≥90% needs about <b>20 lines</b>. The decoder's wrong-key σ falls with the number of visible positions M as M<sup>{grab(f"{O}/e3/e3_tables.md", r"slope = (-?[0-9.]+)")}</sup> (theory −0.50, R²={grab(f"{O}/e3/e3_tables.md", r"R\^2 = ([0-9.]+)")}), confirming the 1/√M behaviour.</div>
+<div class="warn"><b>Correction — low-quality crops showed more than stated.</b> The simulator cut crops with an upright box. The "hard" photos are tilted by 4°, so a "2-line" hard crop also showed parts of about three neighbouring lines. The rows above for hard photos are therefore too favourable. The experiment was repeated with everything outside the stated lines blanked, 30 new trials per cell, and the current decoder (exact p-value, retried OCR, skew correction). <b>These are the numbers to use:</b></div>
+{tbl(f"{O}/e3/e3_exact_tables.md", 0)}
 <p><b>Header / QR / fingerprint on identical random windows (nominal quality):</b></p>
 {tbl(f"{O}/e3/e3_tables.md", 1)}
 <p>A mark in one place survives only when the crop happens to include it <i>and</i> the photo is sharp enough to read it; a leaker who crops to the questions removes it by construction, while the fingerprint does not depend on where the crop lies. <b>Multi-scale OCR (v2)</b> did not help measurably (hard, 6 lines: 57% v1.1 vs 50% v2 on fresh trials; CIs overlap): the hard-quality limit is the photo's resolution.</p>
@@ -157,7 +185,7 @@ E4 = f"""
 <h3>4.4  E4 — English vs Hindi</h3>
 <p>Same conditions for both languages (12 trials per cell; Hindi uses Tesseract <code>hin+eng</code>; 12 pt FreeSerif Devanagari vs 11 pt Liberation Serif).</p>
 {tbl(f"{O}/e4/e4_tables.md", 0)}
-<div class="two"><div>{img(f"{O}/e4/e4_languages.png", "100%", "Fig. 5. E4: correct & accepted by condition.")}</div><div>{tbl(f"{O}/e4/e4_tables.md", 4)}</div></div>
+<div class="two"><div>{img(f"{O}/e4/e4_languages.png", "100%", "Fig. 5. E4: correct & accepted by condition.")}</div><div>{tbl(f"{O}/e4/e4_tables.md", 1)}</div></div>
 <div class="find"><b>Finding.</b> On full pages and 6-line crops Hindi is as accurate as English (100% in all full-page conditions; 0 plain-page false accepts in 24 each). Script-specific differences are measurable: (i) <b>OCR anchors</b> — Tesseract-hin recovers a median of 170 of ≈363 words per page against 304 of ≈352 for English; (ii) <b>per-gap measurement error</b> is larger for Devanagari (RMSE 0.34–0.36 vs 0.28–0.32, ≈1.1–1.3×; up to 1.6× for words under 15 pt: 0.19 vs 0.12), plausibly because the headline (shirorekha) and dense matras give less horizontal structure per patch — a hypothesis, not tested; (iii) at <b>3 lines</b> every Hindi trial was identified correctly before the significance test (12/12) but none cleared α=10<sup>-3</sup> (z 3.3–4.3 vs the 4.4 threshold), because 12 pt Hindi lines hold fewer words and hence fewer marked gaps (24–40 vs 22–52 per 3 lines). The Hindi shortfall at short crops is an information-content effect, not a decoding failure.</div>
 """
 
@@ -168,26 +196,62 @@ E5 = f"""
 <p><b>Collusion.</b> “avg”: colluders average their copies position-wise; “mix”: each line is taken from a random colluder. Strict set = Bonferroni-significant centres; lead set = z ≥ 3.5.</p>
 {tbl(f"{O}/e5/e5_tables.md", 1)}
 <div class="two"><div>{tbl(f"{O}/e5/e5_tables.md", 2)}</div><div>{tbl(f"{O}/e5/e5_rotation_v2.md", 0)}</div></div>
-<div class="find"><b>Findings.</b> (1) <b>Photo-level transformations</b> — rescaling to 20% and back, JPEG q15, median filtering, unsharp masking, halving the contrast, 10° and 90°/180° rotation — did not change identification. (2) <b>30° rotation failed (0/12) with decoder v1.1</b> because Tesseract could not read steeply skewed lines. A skew estimate before OCR (decoder v2, <i>fresh</i> trials, table right) fixed it: 60/60 correct at 15°, ±30° and ±45°. This fix was designed after seeing the failure, so the fresh trials, not the original ones, are the evidence. (3) <b>Collusion:</b> the top-ranked centre was always a colluder (48/48), innocent centres entered the strict set 0 times, and averaged copies were fully recovered 10–12/12 times; but for <b>three colluders mixing line-by-line</b> only 1/12 strict and 4/12 lead sets contained all three (11/12 contained at least one). Recovering <i>every</i> colluder in that case needs segment-wise (per-line) attribution, which is not implemented. (4) <b>Noise injection:</b> adding random per-word jitter up to σ=0.4 pt (larger than δ) still left 12/12 correct; σ=0.8 pt destroyed the fingerprint (1/12) — at that size the paper is visibly damaged but an adversary with the PDF could do it. (5) <b>Retyping removes the fingerprint</b> (documented limit): retyped text in the same template or in a different font size/line height was never accepted (0/12 and 0/9) — the lead is lost, not misattributed.</div>
+<div class="find"><b>Findings.</b> (1) <b>Photo-level transformations</b> — rescaling to 20% and back, JPEG q15, median filtering, unsharp masking, halving the contrast, 10° and 90°/180° rotation — did not change identification. (2) <b>30° rotation failed (0/12) with decoder v1.1</b> because Tesseract could not read steeply skewed lines. A skew estimate before OCR (decoder v2, <i>fresh</i> trials, table right) fixed it: 60/60 correct at 15°, ±30° and ±45°. This fix was designed after seeing the failure, so the fresh trials, not the original ones, are the evidence. (3) <b>Collusion:</b> the top-ranked centre was always a colluder (48/48), innocent centres entered the strict set 0 times, and averaged copies were fully recovered 10–12/12 times; but for <b>three colluders mixing line-by-line</b> only 1/12 strict and 4/12 lead sets contained all three (11/12 contained at least one). Recovering <i>every</i> colluder in that case needs line-by-line attribution, which was added later (§4.8c). (4) <b>Noise injection:</b> adding random per-word jitter up to σ=0.4 pt (larger than δ) still left 12/12 correct; σ=0.8 pt destroyed the fingerprint (1/12) — at that size the paper is visibly damaged but an adversary with the PDF could do it. (5) <b>Retyping removes the fingerprint</b> (documented limit): retyped text in the same template or in a different font size/line height was never accepted (0/12 and 0/9) — the lead is lost, not misattributed.</div>
+"""
 
+E678 = f"""
+<h3>4.6  Exact p-value on the same photos as E2 and E3</h3>
+<p>Every stored E2 trial and every line-cropped E3 trial was decoded again with the same simulated photo. "Before" is the stored result, "after" the current decoder. Genuine rows count photos matched to the right centre; the third row counts innocent photos that were wrongly accepted.</p>
+<table><thead><tr><th>test</th><th>before (wrong-key estimate)</th><th>after (exact)</th></tr></thead><tbody>{rows2()}</tbody></table>
+<div class="find"><b>Finding.</b> The exact value gives the same answers on full pages and names the centre more often on small crops, because the earlier estimate was too cautious in the tail. Wrong centres named in these reruns: {wrong_new}. One full-page trial (a miss that became a match) and one sweep trial (a match that became a miss) changed for another reason: the original code gives the same new answer on the computer used for the rerun, so they are software-version differences, not effects of the new p-value.</div>
+
+<h3>4.7  E6 — False matches</h3>
+<p>4,000 innocent photos (unmarked pages, and valid copies of centres that are not on the list) in 6 photo conditions, English and Hindi, full pages and 12- and 6-line crops, plus 360 genuine photos.</p>
+{tbl(f"{O}/e6/e6_tables.md", 0)}
+<p>One fixed list of centres gives only a handful of events, so each photo was also judged against 25 separate lists of 200 centres:</p>
+{tbl(f"{O}/e6/e6_tables.md", 1)}
+<div class="find"><b>Finding.</b> False matches do happen: {n_false} in {n_list:,} checks, about <b>1 in {round(n_list / n_false):,}</b>, inside the designed limit of 1 in 1,000. The observed rate stays at or below the allowed rate at every level in this table. With 5,000 centres instead of 200 genuine full-page photos were still all identified (table below). A result just under the limit is much weaker than one in a million, so the app shows the strength of each match, and every result needs other evidence.</div>
+{tbl(f"{O}/e6/e6_tables.md", 3)}
+
+<h3>4.8  E7 — Harder photos, several photos, mixed copies</h3>
+<p><b>(a) Photocopies, screenshots, forwarding and motion blur</b> (correct centre named and accepted):</p>
+{tbl(f"{O}/e7/e7_tables.md", 0)}
+<p><b>(b) Several small crops of the same copy, scored together.</b> Each crop is too small to be reliable alone:</p>
+{tbl(f"{O}/e7/e7_tables.md", 1)}
+<p><b>(c) Copies mixed or averaged by several centres.</b> "After" adds line-by-line attribution: once a centre is accepted, the lines it explains are set aside and the rest are tested again, with the limit split over the extra tests.</p>
+{tbl(f"{O}/e7/e7_tables.md", 2)}
+<div class="find"><b>Findings.</b> (a) Up to three photocopies, eight rounds of forwarding, screenshots, and all of them together did not stop identification (24/24 each). <b>Strong motion blur did:</b> 9 px was mostly fine, 15 px failed (4/24 full pages, 2/24 crops). (b) Good-quality crops of 2 lines almost never suffice alone (1/24), but three of them identified the centre in 23/24 sets and four in 24/24. Low-quality 2-line crops stay unusable even together, and low-quality 4-line crops rose from 8/24 to 21/24 with four photos. In 5 of 144 sets a nearly unreadable extra photo weakened a result that had been sufficient, so only clear photos should be added. (c) Line-by-line attribution found all three sources in 28/48 mixed pages instead of 1/48, and both of two sources in 45/48 instead of 33/48. In 8 of 48 three-way mixes no centre reached the limit, so nothing was named. No innocent centre was named in any of these trials.</div>
+
+<h3>4.9  E8 — Denser marks (experiment only, not in the app)</h3>
+<p>Moving every inner word instead of every second one gives about twice as many bits per line. Two neighbouring words can then move in opposite directions, so a gap can change by 2δ: dense marks at 0.15 pt have the same largest gap change as the current marks at 0.30 pt.</p>
+{tbl(f"{O}/e8/e8_tables.md", 0)}
+<div class="find"><b>Finding.</b> Denser marks helped only a little: at 3 good lines 15–16 of 24 instead of 12, at 2 lines at most 4 of 24, and on low-quality crops no gain, because there the text itself cannot be read. One wrong centre was named with dense marks at 0.30 pt (none with the current marks), a number too small to compare. With twice as many moved words and unknown visibility, the app keeps the current marks; combining several photos (§4.8b) helps far more.</div>
+
+<h3>4.10  Security of the marks and of the app</h3>
+<div class="warn"><b>The marks are not secret.</b> Lines are justified, so an unmarked line has equal word gaps and a marked one does not. On six earlier output PDFs a short script without the key read all 1,381 gap marks and evened them out completely. Copies are now image-only (600 dpi), which removes the exact coordinates, but a person with a scanner can still even out the spacing, and centres can compare their copies. Hiding the marks behind a shared random spacing was considered and dropped: at this mark size it hid nothing. LeakTrace traces careless leaks; it does not defeat a determined forger.</div>
+<p><b>App.</b> Sign-in with separate preparer and investigator roles, locking after five failed attempts; the secret key is stretched with scrypt and a random salt per case and never stored; the acceptance limit is fixed on the server; every action is written to a log whose entries are chained by hash. The unmarked original is a separate, logged download.</p>
+"""
+
+REST = f"""
 <h2>5  Real printed-and-photographed evidence (not yet collected)</h2>
-<p><code>data/photos/README.md</code> specifies the protocol: <code>python -m eval.real_photos pack</code> writes one fingerprinted PDF per centre plus a plain control; print on a laser printer at 100% (never fit-to-page), photograph every page with 2–3 phones at 25/40/60 cm, 0/15/30°, three lighting conditions, whole page and cropped to ~3/6/12 lines, send a random half through WhatsApp, label every photo in <code>labels.csv</code> (printer, paper, phone, distance, angle, lighting, crop, WhatsApp, true centre), then run <code>python -m eval.real_photos run</code> for accuracy and false-accept tables by factor with Wilson intervals. Folder layout (<code>originals/</code>, <code>whatsapp/</code>, <code>labels.csv</code>) and a three-row example are included. <b>Until this is done every accuracy above is a simulation result.</b></p>
+<p><b>Quick test.</b> <code>make printkit</code> prepares five sheets to print (four centres and an unmarked control) with instructions; <code>make printtest</code> scores the photos. <b>Full protocol.</b> <code>data/photos/README.md</code> specifies the protocol: <code>python -m eval.real_photos pack</code> writes one fingerprinted PDF per centre plus a plain control; print on a laser printer at 100% (never fit-to-page), photograph every page with 2–3 phones at 25/40/60 cm, 0/15/30°, three lighting conditions, whole page and cropped to ~3/6/12 lines, send a random half through WhatsApp, label every photo in <code>labels.csv</code> (printer, paper, phone, distance, angle, lighting, crop, WhatsApp, true centre), then run <code>python -m eval.real_photos run</code> for accuracy and false-accept tables by factor with Wilson intervals. Folder layout (<code>originals/</code>, <code>whatsapp/</code>, <code>labels.csv</code>) and a three-row example are included. <b>Until this is done every accuracy above is a simulation result.</b></p>
 {img("docs/figs/overlay_example.png", "86%", "Fig. 6. Investigation-dashboard overlay on a simulated cropped, rotated, WhatsApp-compressed photo of centre C0012 (top candidate T=0.995, z=9.0, p=2×10<sup>-17</sup>). Green boxes: displaced words that agree with the top candidate's key (77); red: disagree (0); grey: words the key leaves unshifted.")}
 
 <h2>6  Limitations</h2>
 <ul>
 <li><b>Simulation only.</b> The simulator's noise is largely independent per pixel and per word. Printer feed error, toner spread, paper curl, lens distortion, rolling shutter and hand shake are modelled coarsely and may be worse in practice; sub-pixel measurement depends on them.</li>
 <li><b>Visibility is unmeasured.</b> No human result exists; 0.30 pt is a placeholder. A larger δ is more robust and more likely to be noticed; the study decides.</li>
+<li><b>The marks can be seen and removed</b> by someone who looks for them (§4.10).</li>
 <li><b>Retyping and re-typesetting remove the mark;</b> so do OCR-copy-and-reprint workflows. A photo of a retyped paper is rejected, giving no lead.</li>
 <li><b>Information floor.</b> About 4 readable lines are needed for a strict (α=10<sup>-3</sup>) decision over 200 centres, more with more centres (5000 centres: z ≥ 4.9, ≈24 bits); fewer lines give only a ranked lead.</li>
-<li><b>Alignment relies on OCR.</b> Low-resolution, blurred or heavily skewed text defeats it (hard-quality crops under ~12 lines; steep rotation unless the v2 skew step is used, which is only validated to ±45°). Hindi OCR yields roughly half the anchors English does.</li>
-<li><b>Collusion:</b> one colluder is reliably found, the complete set not always (3-way line mixing).</li>
+<li><b>Alignment relies on OCR.</b> Low-resolution, blurred or heavily skewed text defeats it (hard-quality crops under ~8–12 lines; motion blur of 15 px; steep rotation unless the v2 skew step is used, which is only validated to ±45°). Hindi OCR yields roughly half the anchors English does.</li>
+<li><b>Collusion:</b> averaged copies and 2-way mixes are usually traced completely; for 3-way line mixing all sources were found in 28/48 pages and none in 8/48 (§4.8).</li>
 <li><b>Paper source.</b> Papers must be typeset by LeakTrace (our JSON or plain-text input); arbitrary supplied PDFs/Word files cannot be re-flowed with offsets. Left-aligned (non-justified) text works the same way but was not separately evaluated; only A4 portrait text with no figures was tested.</li>
-<li><b>Statistics.</b> 8–16 trials per cell; no multiple-comparison correction across cells; false-accept rate at α=10<sup>-3</sup> not empirically resolvable with ≤160 negatives. The decoder's few constants (patch margins, quality mapping, trend orders) were set on a development key and a handful of photos, not on the reported trials, but two decoder defects were found <i>after</i> seeing results and are disclosed above.</li>
+<li><b>Statistics.</b> 8–16 trials per cell; no multiple-comparison correction across cells; E7 and E8 use 24 trials per cell. The decoder's few constants (patch margins, quality mapping, trend orders) were set on a development key and a handful of photos, not on the reported trials, but two decoder defects were found <i>after</i> seeing results and are disclosed above.</li>
 <li><b>Evidence and ethics.</b> The output is a statistical lead that must be corroborated; it cannot identify who photographed or posted a paper, only which printed copy. Misuse risks (false suspicion of a centre) argue for always showing the p-value, the margin and the “not proof” notice, as the dashboard does. Only invented mock papers were used; the reader study is anonymous and needs approval.</li>
 </ul>
 <h2>7  Reproduce</h2>
-<p><code>make setup test e1 study e2 e3 e4 e5</code>, then <code>python -m eval.e2b_printer</code>, <code>python -m eval.e5_rotation_v2</code> and <code>python docs/build_report.py</code>. Raw per-trial results: <code>outputs/*/*.jsonl</code>. App: <code>make api</code> and <code>make web</code>. Repository map and run commands: <code>README.md</code>.</p>
+<p><code>make setup test e1 study e2 e3 e4 e5 e6 e7 e8</code>, then <code>python -m eval.e2b_printer</code>, <code>python -m eval.e5_rotation_v2</code> and <code>python docs/build_report.py</code>. Raw per-trial results: <code>outputs/*/*.jsonl</code>. App: <code>make api</code> and <code>make web</code>. Repository map and run commands: <code>README.md</code>.</p>
 """
 
 
@@ -198,7 +262,9 @@ APP = f"""
 <tr><td>v1.1</td><td>Rotation fallback keeps the best of {{0°,90°,180°,270°}} instead of the last tried; stops after ≥6 anchors</td><td>Bug: tiny crops with 4–11 upright anchors were overwritten by empty rotated attempts</td><td>E3 re-run; hard 6-line 14% → 57%; E4, E5 used v1.1</td></tr>
 <tr><td>v2 (OCR)</td><td>OCR retried at 3.0× and 4.5× when &lt;12 anchors</td><td>Small-crop alignment failures</td><td>E3 v2 on fresh trials: no significant gain (appendix table)</td></tr>
 <tr><td>v2 (skew)</td><td>In-plane skew estimate (row-profile variance, ±45°) and de-rotation before OCR</td><td>E5: 0/12 at 30°</td><td>E5 follow-up, fresh trials: 60/60 at 15°, ±30°, ±45°</td></tr>
+<tr><td>v3</td><td>Exact p-value; several photos scored together; line-by-line attribution of mixed copies</td><td>The wrong-key estimate was too cautious in its tail; small crops and 3-way mixing failed</td><td>§4.6–4.8</td></tr>
 <tr><td>baselines</td><td>QR enlarged 1 → 2 cm; zxing added; cache key bug fixed</td><td>1 cm QR unrealistically small; a stale cache reused old pages once</td><td>E2 / E3 baseline tables re-run</td></tr>
+<tr><td>simulator</td><td>Exact crops: everything outside the stated lines is blanked</td><td>Found while checking E7: tilted crops showed neighbouring lines. Affects hard-quality crops in E3 and, slightly, all crops in E4–E6</td><td>E3 repeated (§4.3); E7 and E8 use exact crops only</td></tr>
 <tr><td>simulator</td><td>Added printer dot model, per-word placement noise, paper warp, feed error</td><td>First E2 came out 100% even at δ=0.05 pt, which the physical channel would not allow</td><td>E2 conditions 15–20, E2b, E3–E5 defaults</td></tr>
 </tbody></table>
 <h2>Appendix B  Further tables</h2>
@@ -207,15 +273,15 @@ APP = f"""
 <h3>B.2  E2 offset-size sweep with ideal printing (superseded by E2b; shown for completeness)</h3>
 {tbl(f"{O}/e2/e2_tables.md", 2)}
 <h3>B.3  E4 per-gap error against word width (blurred photos; error = |r − s_true|)</h3>
-{tbl(f"{O}/e4/e4_tables.md", 4)}
+{tbl(f"{O}/e4/e4_tables.md", 1)}
 <h3>B.4  Experiment inventory</h3>
-<p>E1 SSIM: 9 offsets × 2 languages. E2: 20 conditions × 16 + 120 plain + 40 unlisted-centre + 144 offset-sweep trials + 84×2 baseline photos. E2b: 256 trials. E3: 322 (v1.1) + 322 (v2) trials + 98×2 baseline photos each. E4: 240 trials. E5: 228 + 60 trials. About 2,000 decoded photos in total, all stored as JSONL with their degradation parameters and seeds.</p>
+<p>E1 SSIM: 9 offsets × 2 languages. E2: 20 conditions × 16 + 120 plain + 40 unlisted-centre + 144 offset-sweep trials + 84×2 baseline photos. E2b: 256 trials. E3: 322 (v1.1) + 322 (v2) trials + 98×2 baseline photos each. E4: 240 trials. E5: 228 + 60 trials. Rerun of E2/E3: 946. E3 with exact crops: 480. E6: 4,360 photos. E7 and E8: see their tables. All trials are stored as JSONL with their degradation parameters and seeds.</p>
 """
 
 if __name__ == "__main__":
-    body = TOC + E1 + E3 + E4 + E5 + APP
+    body = TOC + E1 + E3 + E4 + E5 + E678 + REST + APP
     doc = f"<!doctype html><html><head><meta charset='utf-8'><style>{CSS}</style></head><body>{body}</body></html>"
-    open("docs/report.html", "w").write(doc)
+    open("docs/report.html", "w", encoding="utf-8").write(doc)
     HTML(string=doc, base_url=".").write_pdf("docs/LeakTrace_report.pdf")
     import pymupdf
     print("pages:", len(pymupdf.open("docs/LeakTrace_report.pdf")))

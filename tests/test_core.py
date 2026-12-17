@@ -12,7 +12,7 @@ def en():
     paper = json.load(open("data/mock_papers/english.json"))
     pdf, lay, mp = build_master(paper, NQ)
     ids = [f"U{i:03d}" for i in range(40)]
-    dec = Decoder(lay, mp, KEY, ids, 0.3, 0.3, n_null=1500, cache_dir="outputs/cache")
+    dec = Decoder(lay, mp, KEY, ids, 0.3, 0.3)
     return paper, pdf, lay, mp, dec
 
 def copy_page(paper, lay, dec, ci, page=0):
