@@ -43,7 +43,9 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 .pairs input,.check input{accent-color:var(--acc);width:18px;height:18px;margin:6px 0;flex-shrink:0;display:block}
 .check{display:flex;gap:10px;margin:14px 0 0}
 .pairs mark{background:#ffedba;color:#5c4009}
-.pairs span:last-child mark{background:#c5eee3;color:#10493c}
+.pairs .attention{color:var(--no);font-weight:600}
+@media(min-width:701px){.pairs>div:has(>span:nth-of-type(4)) strong{grid-row:span 2}}
+.pairs .variant mark{background:#c5eee3;color:#10493c}
 .fragment,.channel{padding:12px 0}
 .fragment textarea{display:block;width:100%;font:inherit;padding:10px;border-radius:8px;background:var(--field);color:var(--ink);border:1px solid var(--line);resize:vertical}
 @media(max-width:700px){.pairs>div{grid-template-columns:1fr;gap:6px}.pairs strong{display:flex;align-items:center;gap:10px}}

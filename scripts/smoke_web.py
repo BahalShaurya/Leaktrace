@@ -29,6 +29,13 @@ with sync_playwright() as engine:
     page.get_by_text("Review wording", exact=True).click()
     page.locator(".pairs mark").first.wait_for()
     assert page.locator(".coverage li").count() == 3
+    assert page.get_by_text("Both edits", exact=True).count() > 0
+    assert page.get_by_text("Similar demand", exact=False).count() > 0
+    assert "33 choices across 25 questions" in page.locator(".review h3").inner_text()
+    dual = page.get_by_role("checkbox", name="Include question 5", exact=True)
+    dual.uncheck()
+    assert "31 choices across 24 questions" in page.locator(".review h3").inner_text()
+    dual.check()
     check_width(page)
     approved = page.get_by_role("checkbox", name="I reviewed")
     approved.check()

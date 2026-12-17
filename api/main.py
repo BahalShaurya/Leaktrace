@@ -18,7 +18,7 @@ from common.keys import SignBank, word_offsets, derive_key
 from embed.typeset import render, rasterise, to_image_pdf, FONTS
 from decode.pipeline import Decoder
 from decode.overlay import draw_overlay, NOTICE
-from api import auth, audit, report, layers
+from api import auth, audit, report, layers, issued
 from common.wording import code, compile_plan, preflight
 from embed.layered import check_layout
 
@@ -156,10 +156,11 @@ def build_case(case_id, user, paper, ids, key, delta, eps, progress=lambda n: No
     if plan:
         check_layout(paper, layout, plan)
         preflight(plan, case_key, ids)
-        with open(f"{d}/paper.json", "w", encoding="utf-8") as f:
-            json.dump(paper, f, ensure_ascii=False)
     else:
         bank = SignBank(case_key, layout, ids)
+        paper = {k: v for k, v in paper.items() if k != "alternatives"}
+    with open(f"{d}/paper.json", "w", encoding="utf-8") as f:
+        json.dump(paper, f, ensure_ascii=False)
     with zipfile.ZipFile(f"{d}/copies.zip", "w", zipfile.ZIP_DEFLATED) as z:      # centre copies only: the unmarked original stays here
         for i, cid in enumerate(ids):
             if plan:
@@ -173,9 +174,9 @@ def build_case(case_id, user, paper, ids, key, delta, eps, progress=lambda n: No
             progress(i + 1)
         z.writestr("README.txt", f"LeakTrace case {case_id}\nOne PDF per centre. Give each centre only its own file, and print at 100% / actual size.\n{DISCLAIMER}\n")
     # written last: a case exists only once it is complete
-    meta = dict(version=2, salt=salt.hex(), centres=ids, delta=delta, eps=eps, lang=paper["lang"], title=paper["title"], created=time.time(), created_by=user)
+    meta = dict(version=2, check_issued=True, salt=salt.hex(), centres=ids, delta=delta, eps=eps, lang=paper["lang"], title=paper["title"], created=time.time(), created_by=user)
     if plan:
-        meta.update(version=3, wording=len(plan.indices), wording_alpha=ALPHA / 2,
+        meta.update(version=4 if "extra_readings" in paper else 3, wording=len(plan.indices), wording_alpha=ALPHA / 2,
                     automatic=paper.get("grammar_version") == 1)
     with open(f"{d}/meta.json.tmp", "w", encoding="utf-8") as f: json.dump(meta, f)
     os.replace(f"{d}/meta.json.tmp", f"{d}/meta.json")
@@ -270,7 +271,7 @@ def _plain(v):
     return v
 
 _PUBLIC = ("accept", "reason", "best_centre", "ranking", "candidate_centres", "lines_by_centre", "conflict", "p_best", "z_best", "margin_z", "chance_match", "n_centres",
-           "n_gaps", "n_lines", "n_photos_used", "page", "channel", "evidence", "ambiguous")
+           "n_gaps", "n_lines", "n_photos_used", "page", "channel", "evidence", "ambiguous", "issued_mismatch")
 
 @app.post("/api/decode")
 def decode(photo: list[UploadFile] | None = File(None), case_id: str = Form(...),
@@ -302,6 +303,15 @@ def decode(photo: list[UploadFile] | None = File(None), case_id: str = Form(...)
             dec, meta = _decoder(case_id, key)
             r, singles = dec.decode_many(imgs, ocr_scales=(1.5, 3.0, 4.5), deskew=True)
             r["channel"] = "spacing"
+            k = dec.bank.key
+        if meta.get("check_issued"):
+            centre = r.get("best_centre") if r["accept"] else next(
+                (s["best_centre"] for s in singles if s["accept"]), None)
+            if centre and not issued.matches(d, meta, k, centre):
+                r = dict(accept=False, issued_mismatch=True, ranking=[], n_centres=len(meta["centres"]),
+                         reason="Could not reproduce the issued copy. Check the secret, archive and rendering environment.")
+                for s in singles:
+                    s.update(accept=False, best_centre=None, chance_match=None, reason=r["reason"])
     if not r["accept"]:
         r.update(best_centre=None, ranking=[], candidate_centres=[], lines_by_centre={})
     photos = []
@@ -313,7 +323,7 @@ def decode(photo: list[UploadFile] | None = File(None), case_id: str = Form(...)
         if not s["accept"] or r.get("ambiguous"):
             s.update(best_centre=None, accept=False)
         photos.append(dict(name=re.sub(r"[^\w .()-]", "_", os.path.basename(f.filename or "photo"))[:80], sha256=sha, overlay=overlay,
-                           **{k: _plain(s.get(k)) for k in ("accept", "reason", "best_centre", "chance_match", "n_gaps", "n_lines", "page")}))
+                           **{k: _plain(s.get(k)) for k in ("accept", "reason", "best_centre", "chance_match", "n_gaps", "n_lines", "page", "recovery", "motion_px")}))
     out = dict(id=uuid.uuid4().hex[:12], created=time.time(), by=me["user"], note=note.strip(), case_id=case_id, case_title=meta["title"], alpha=ALPHA,
                result={k: _plain(r.get(k)) for k in _PUBLIC}, photos=photos, transcript_sha256=hashes, notice=NOTICE, disclaimer=DISCLAIMER)
     os.makedirs(f"{DATA}/results", exist_ok=True); p = f"{DATA}/results/{out['id']}.json"

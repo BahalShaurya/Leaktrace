@@ -1,5 +1,9 @@
 # LeakTrace upgrade review | 17 December 2026
 
+The subsequent local upgrade is documented in [ADVANCED.md](ADVANCED.md).
+It builds on the integration recorded here. See that guide for current
+coverage, remaining risks, new case dependencies and E12–E13.
+
 ## What changed on GitHub
 
 Compared the [new main commit](https://github.com/BahalShaurya/Leaktrace/commit/c41bc1a)
@@ -15,7 +19,7 @@ PDF reports, a print kit, Windows startup and CI. It had no wording layer.
 | Spacing disappears on retyping | Optional offline English and Hindi alternatives, including supplied pairs |
 | Few readable pairs on a page | Live counts by page and minimum for the selected roster and server threshold |
 | Partial leaks across several messages | Pool distinct readings across up to ten text fragments and ten photos |
-| Repeated or contradictory text | Count a question at most once. Multiple contradictions invalidate a lead |
+| Repeated or contradictory text | Count a wording choice at most once. Multiple contradictions invalidate a lead |
 | Changed wording affects word positions | Reconstruct one shared layout from observed readings before combining measurements |
 | Two tests can increase false positives | Split the threshold between spacing and wording. Disagreement vetoes a match |
 | Old archive can expose the master | Block v1 ZIP downloads. Preserve logged original access for preparers |
@@ -48,7 +52,7 @@ Do not use a score as a disciplinary decision.
 - GitHub's E1–E8 results were inspected from the repository. They were not
   independently reproduced as part of this integration.
 
-## Next work in priority order
+## Earlier priorities at the integration checkpoint
 
 1. Run the print kit and use held-out phone photos in both languages. Measure
    rejection, correct detection and false leads separately for each channel.

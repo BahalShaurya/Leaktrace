@@ -1,6 +1,6 @@
 # Automatic grammar examples
 
-These drafts come from the two bundled mock papers. The examples have not been reviewed by a subject teacher. Each selected pair contributes a single choice. A question left alone still receives the spacing marks.
+These drafts come from the two bundled mock papers. The examples have not been reviewed by a subject teacher. The first tables show the primary choice. [Additional readings](#additional-readings) show the second edit and combined versions for eligible questions. A question left alone still receives the spacing marks.
 
 ## English
 
@@ -91,3 +91,37 @@ These drafts come from the two bundled mock papers. The examples have not been r
 | 38 | भारत के किसी एक वैज्ञानिक के योगदान की चर्चा कीजिए जिनके कार्य ने आधुनिक विज्ञान को प्रभावित किया हो और उनकी एक प्रमुख उपलब्धि बताइए। [5] | भारत के किसी एक वैज्ञानिक के योगदान की चर्चा करें जिनके कार्य ने आधुनिक विज्ञान को प्रभावित किया हो और उनकी एक प्रमुख उपलब्धि बताइए। [5] |
 | 39 | चुंबक लोहे की वस्तुओं को कैसे आकर्षित करता है? धागे की सहायता से छड़ चुंबक के ध्रुव पहचानने का एक सरल प्रयोग वर्णित कीजिए। [4] | चुंबक लोहे की वस्तुओं को कैसे आकर्षित करता है? धागे की मदद से छड़ चुंबक के ध्रुव पहचानने का एक सरल प्रयोग वर्णित कीजिए। [4] |
 | 40 | युवाओं में अनुशासन, टीम-भावना और आत्मविश्वास विकसित करने में खेलों की भूमिका पर लगभग सौ शब्दों में निबंध लिखिए। [6] | *No suitable grammar rule* |
+
+## Additional readings
+
+The following drafts passed the local layout and phrase checks on the test
+machine. See the tables above for the original and edit A. The app also
+checks the combined text before including a second choice. See the
+[advanced guide](ADVANCED.md) for the assessment criteria.
+
+### English combinations
+
+| Question | Edit B alone | Both edits |
+| --- | --- | --- |
+| 5 | Give a description of three ways in which a village panchayat contributes to local development and give one example of each. [6] | Give a description of three ways in which a village panchayat contributes to local development. Give one example of each. [6] |
+| 16 | Give an explanation of the role of the heart in the human circulatory system and describe the path that blood follows through its four chambers. [5] | Give an explanation of the role of the heart in the human circulatory system. Describe the path that blood follows through its four chambers. [5] |
+| 18 | Give a description of the main causes of soil erosion and discuss how farmers can reduce the damage caused by heavy rain on sloping fields. [6] | Give a description of the main causes of soil erosion. Discuss how farmers can reduce the damage caused by heavy rain on sloping fields. [6] |
+| 27 | Give a description of the importance of trade between countries and explain how a rise in the price of fuel may affect the cost of everyday goods. [5] | Give a description of the importance of trade between countries. Explain how a rise in the price of fuel may affect the cost of everyday goods. [5] |
+| 30 | Give an explanation of the process of digestion in humans and name the organs through which food passes from the mouth to the large intestine. [5] | Give an explanation of the process of digestion in humans. Name the organs through which food passes from the mouth to the large intestine. [5] |
+| 32 | Compute the simple interest earned on five thousand rupees invested at eight percent per annum for a period of three years. [3] | Compute the simple interest earned on five thousand rupees invested at eight percent per annum for three years. [3] |
+| 35 | Distinguish between weather and climate, and explain why a single hot day cannot be taken as proof of a changing climate. [4] | Distinguish between weather and climate. Explain why a single hot day cannot be taken as proof of a changing climate. [4] |
+| 36 | The angles of a triangle are in the ratio two to three to four. Determine the measure of each angle and classify the triangle. [4] | The angles of a triangle are in the ratio two to three to four. Determine the measure of each angle. Classify the triangle. [4] |
+
+### Hindi combinations
+
+| Question | Edit B alone | Both edits |
+| --- | --- | --- |
+| 5 | ग्राम पंचायत स्थानीय विकास में जिन तीन तरीकों से योगदान देती है उनका वर्णन कीजिए और प्रत्येक का एक-एक उदाहरण दें। [6] | ग्राम पंचायत स्थानीय विकास में जिन तीन तरीकों से योगदान देती है उनका वर्णन कीजिए तथा प्रत्येक का एक-एक उदाहरण दें। [6] |
+| 7 | न्यूटन का गति का दूसरा नियम लिखिए और बारह किलोग्राम द्रव्यमान की साइकिल को दो मीटर प्रति सेकंड² त्वरण देने के लिए आवश्यक बल की गणना करें। [4] | न्यूटन का गति का दूसरा नियम लिखिए तथा बारह किलोग्राम द्रव्यमान की साइकिल को दो मीटर प्रति सेकंड² त्वरण देने के लिए आवश्यक बल की गणना करें। [4] |
+| 12 | मौलिक अधिकार और राज्य के नीति निदेशक तत्वों में अंतर स्पष्ट कीजिए तथा दोनों में पाई जाने वाली एक समान विशेषता भी बताएँ। [4] | मौलिक अधिकार और राज्य के नीति निदेशक तत्वों में अंतर स्पष्ट कीजिए और दोनों में पाई जाने वाली एक समान विशेषता भी बताएँ। [4] |
+| 14 | नवीकरणीय ऊर्जा से आप क्या समझते हैं? नवीकरणीय ऊर्जा के चार स्रोत लिखिए और प्रत्येक स्रोत का एक लाभ बताएँ। [6] | नवीकरणीय ऊर्जा से आप क्या समझते हैं? नवीकरणीय ऊर्जा के चार स्रोत लिखिए तथा प्रत्येक स्रोत का एक लाभ बताएँ। [6] |
+| 20 | पृथ्वी पर ऋतुएँ क्यों बदलती हैं? अपने उत्तर के समर्थन में एक स्वच्छ नामांकित चित्र बनाइए और झुके हुए अक्ष की भूमिका बताएँ। [5] | पृथ्वी पर ऋतुएँ क्यों बदलती हैं? अपने उत्तर के समर्थन में एक स्वच्छ नामांकित चित्र बनाइए तथा झुके हुए अक्ष की भूमिका बताएँ। [5] |
+| 24 | लोकतांत्रिक सरकार राजतंत्र से किस प्रकार भिन्न होती है? लोकतांत्रिक शासन-प्रणाली का एक लाभ और एक सीमा लिखें। [4] | लोकतांत्रिक सरकार राजतंत्र से किस तरह भिन्न होती है? लोकतांत्रिक शासन-प्रणाली का एक लाभ और एक सीमा लिखें। [4] |
+| 26 | चालक और कुचालक में क्या अंतर है? प्रत्येक के दो उदाहरण दीजिए और प्रत्येक उदाहरण का एक-एक उपयोग बताएँ। [5] | चालक और कुचालक में क्या अंतर है? प्रत्येक के दो उदाहरण दीजिए तथा प्रत्येक उदाहरण का एक-एक उपयोग बताएँ। [5] |
+| 38 | भारत के किसी एक वैज्ञानिक के योगदान की चर्चा कीजिए जिनके कार्य ने आधुनिक विज्ञान को प्रभावित किया हो और उनकी एक प्रमुख उपलब्धि बताएँ। [5] | भारत के किसी एक वैज्ञानिक के योगदान की चर्चा करें जिनके कार्य ने आधुनिक विज्ञान को प्रभावित किया हो और उनकी एक प्रमुख उपलब्धि बताएँ। [5] |
+| 39 | चुंबक लोहे की वस्तुओं को कैसे आकर्षित करता है? धागे की सहायता से छड़ चुंबक के ध्रुव पहचानने का एक सरल प्रयोग वर्णित करें। [4] | चुंबक लोहे की वस्तुओं को कैसे आकर्षित करता है? धागे की मदद से छड़ चुंबक के ध्रुव पहचानने का एक सरल प्रयोग वर्णित करें। [4] |

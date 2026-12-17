@@ -3,11 +3,12 @@ import hashlib
 import hmac
 import json
 
+from common.assessment import assess
 from common.keys import derive_key
 from common.wording import compile_plan, min_choices, score_text
 from decode import locate, score
 from decode.pipeline import Decoder, read_photo
-from embed.layered import automatic_paper, check_layout, question_rows
+from embed.layered import advanced_paper, check_layout, question_rows
 from embed.typeset import rasterise, render
 
 
@@ -26,18 +27,25 @@ def draft(source, automatic, n, alpha, selection=None, preview=False):
     """Recompute the same draft for review and generation, validating exact opt-ins."""
     _, layout = render(source)
     if automatic:
-        paper, _, skipped = automatic_paper(source, layout)
+        paper, skipped = advanced_paper(source, layout)
     else:
         paper, skipped = source, {}
         compile_plan(paper, n, alpha)
     rows = question_rows(paper, layout)
-    pairs = [dict(question=i+1, original=paper["questions"][i], alternative=alt,
-                  page=min(rows[i])[0]+1)
-             for i, alt in enumerate(paper["alternatives"]) if alt is not None]
+    pairs = []
+    for i, alt in enumerate(paper["alternatives"]):
+        if alt is None:
+            continue
+        q = paper["questions"][i]
+        extra = paper["extra_readings"][i] if automatic else None
+        pairs.append(dict(question=i+1, original=q, alternative=alt, page=min(rows[i])[0]+1,
+                          extra=extra, slots=2 if extra else 1,
+                          assessments=[assess(q, text) for text in [alt, *(extra or [])]]))
     if preview:
         if not automatic:
             check_layout(paper, layout, compile_plan(paper, n, alpha))
         return dict(pages=len(layout["pages"]), choices=len(pairs), centres=n,
+                    slots=sum(p["slots"] for p in pairs),
                     minimum=min_choices(n, alpha), pairs=pairs,
                     skipped=[dict(question=i+1, reason=s) for i, s in sorted(skipped.items())])
     if selection is not None:
@@ -48,6 +56,8 @@ def draft(source, automatic, n, alpha, selection=None, preview=False):
         if chosen != [p for p in pairs if p["question"] in ids]:
             raise ValueError("The reviewed text changed. Review the paper again.")
         paper["alternatives"] = [a if i+1 in ids else None for i, a in enumerate(paper["alternatives"])]
+        if automatic:
+            paper["extra_readings"] = [v if i+1 in ids else None for i, v in enumerate(paper["extra_readings"])]
     compile_plan(paper, n, alpha)
     return paper
 
@@ -56,12 +66,25 @@ def wording_evidence(plan, texts, key, ids, alpha):
     observed, conflicts = plan.observe_many(texts)
     verdict = score_text(plan, observed, key, ids, alpha)
     verdict.update(contradictions=conflicts, minimum=min_choices(len(ids), alpha))
-    # Repeated fragments cannot supply more votes. Two or more questions
+    # Repeated fragments cannot supply more votes. Two or more choices
     # showing both readings veto a single-source lead, even across photos.
     if conflicts >= 2:
-        verdict.update(accept=False, ambiguous=True, reason="Multiple questions contain both versions.")
+        verdict.update(accept=False, ambiguous=True, reason="Multiple wording choices contain both versions.")
         verdict.pop("best_centre", None)
         verdict["ranking"] = []
+    if len(texts) > 1 and not verdict.get("ambiguous"):
+        # A smaller fragment may independently point to another copy even
+        # when the pooled votes are dominated by a longer fragment.
+        winners = {verdict["best_centre"]} if verdict["accept"] else set()
+        for text in set(texts):
+            part = score_text(plan, plan.observe(text), key, ids, alpha)
+            if part["accept"]:
+                winners.add(part["best_centre"])
+            if len(winners) > 1 or part.get("mixture"):
+                verdict.update(accept=False, ambiguous=True, ranking=[],
+                               reason="Fragments suggest different copies.")
+                verdict.pop("best_centre", None)
+                break
     return observed, verdict
 
 
@@ -72,7 +95,7 @@ def decide(spacing, wording, ids, alpha):
         if item is not None:
             evidence[name] = {k: item[k] for k in (
                 "accept", "p_best", "observed", "available", "matches", "contradictions",
-                "minimum", "reason", "n_gaps", "n_lines") if k in item}
+                "minimum", "reason", "mixture", "n_gaps", "n_lines") if k in item}
             evidence[name]["threshold"] = alpha / 2
             if item.get("conflict"):
                 evidence[name]["reason"] = "The photographs point to different copies."

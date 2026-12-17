@@ -9,6 +9,11 @@ or Hindi, or upload your own alternatives.
 Retyping removes the spacing marks. Enough intact readings can preserve a
 wording lead. Full rewrites and short extracts can defeat both layers.
 
+The [advanced guide](docs/ADVANCED.md) covers dual wording choices, automatic
+question checks, motion recovery, mixed-copy warnings and verification against
+the issued ZIP. Keep the private archive and rendering environment available.
+The current mock papers carry 33 English and 35 Hindi wording choices.
+
 See the [layered guide and trial results](docs/LAYERED.md), [sample
 alternatives](docs/GRAMMAR_EXAMPLES.md), [upgrade review](docs/UPGRADE.md)
 and [handoff](HANDOFF.md). The existing research report covers E1–E8.
@@ -47,6 +52,8 @@ make e8             # E8 denser marks (experiment only, not used by the app)    
 make e9             # controlled transcript experiments on the supplied English pairs
 make e10            # layered simulated photos after image-only conversion
 make e11            # private English and Hindi typesetting checks before image conversion
+make e12            # paired recovery trials on simulated photos
+make e13            # automatic wording, interleaving and unissued controls
 make printkit       # print test: 5 sheets to print + instructions -> print_kit/ (git-ignored; holds its secret key)
 make printtest      # check the photos of those sheets (Windows: check-print-test.bat)
 make user NAME=asha ROLE=both      # create an account first (preparer | investigator | both); asks for a password
@@ -59,7 +66,7 @@ raw per-trial results as `*.jsonl` next to the tables/plots, so every number in 
 ## Layout
 ```
 embed/      typesetting + fingerprint embedding        decode/   OCR anchors, alignment, measurement, scoring, overlay
-degrade/    photo simulator + post-capture attacks     eval/     experiments E1–E11, baselines, print test, real-photo evaluator
+degrade/    photo simulator + post-capture attacks     eval/     experiments E1–E13, baselines, print test, real-photo evaluator
 common/     keys (HMAC signs) + constants              api/      FastAPI (prepare / decode), accounts, activity log, PDF report      web/   React UI
 data/mock_papers/  English + Hindi mock papers         data/photos/  real-photo protocol + labels template
 tests/      pytest (also run on GitHub for every push)                                     docs/     report + notes

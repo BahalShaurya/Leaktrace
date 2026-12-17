@@ -1,9 +1,11 @@
 PY = PYTHONPATH=. python3
-.PHONY: setup test e1 study e2 e2b e3 e3v2 e3exact e4 e5 report api web user audit e6 e7 e8 e9 e10 e11 printkit printtest
+.PHONY: setup test e1 study e2 e2b e3 e3v2 e3exact e4 e5 report api web user audit e6 e7 e8 e9 e10 e11 e12 e13 printkit printtest
 setup:        ; pip install --break-system-packages -r requirements.txt
 e9:           ; $(PY) -m eval.e9_wording
 e10:          ; $(PY) -m eval.e10_layered
 e11:          ; $(PY) -m eval.e11_automatic
+e12:          ; $(PY) -m eval.e12_recovery
+e13:          ; $(PY) -m eval.e13_advanced
 test:         ; $(PY) -m pytest -q tests
 e1:           ; $(PY) -m eval.e1_visibility
 study:        ; $(PY) -m eval.reader_study generate

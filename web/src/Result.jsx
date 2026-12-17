@@ -15,6 +15,7 @@ export default function Result({ r }) {
   return (<article className="result" aria-live="polite">
     <section className={'verdict ' + (x.accept ? 'ok' : 'no')}>
       {x.accept ? <><p className="tag">Match found</p><h2>{x.best_centre}</h2><p>Under the unrelated-copy model, the chance of a match this strong is {x.chance_match}.</p></>
+        : x.issued_mismatch ? <><p className="tag">No centre identified</p><h2>Copy check failed</h2><p>{x.reason}</p></>
         : x.evidence ? <><p className="tag">No centre identified</p><h2>{x.ambiguous ? 'Conflicting evidence' : 'Not enough evidence'}</h2><p>{x.reason}</p></>
         : <><p className="tag">No centre identified</p><h2>{x.conflict ? 'These photos show different copies' : x.p_best == null ? 'The text could not be read' : 'Not enough evidence'}</h2>
           <p>{x.conflict ? `They match ${x.conflict.join(' and ')}. Check each copy’s photos separately.` : x.p_best == null ? 'Try a sharper photo, taken straight on, that shows more of the page.' : 'Don’t draw any conclusion about a centre. Adding more photos of the same copy can help. Also check that you chose the right case and key.'}</p></>}
@@ -25,9 +26,13 @@ export default function Result({ r }) {
       {Object.entries(x.evidence).map(([name, item]) => <div key={name} className="channel">
         <b>{name === 'wording' ? 'Wording' : 'Spacing'} · {item.accept ? 'Match' : 'Inconclusive'}</b>
         <span className="hint">{name === 'wording'
-          ? item.observed + ' of ' + item.available + ' questions readable · ' + item.minimum + ' minimum · ' + item.contradictions + ' contradictory'
+          ? item.observed + ' of ' + item.available + ' choices readable · ' + item.minimum + ' minimum · ' + item.contradictions + ' contradictory'
           : (item.n_gaps || 0) + ' gaps · ' + (item.n_lines || 0) + ' lines'}</span>
         {item.p_best != null && <span className="hint">Adjusted p = {item.p_best.toExponential(2)} · threshold {item.threshold}</span>}
+        {item.matches != null && item.matches < item.observed && <span className="hint">
+          {item.observed - item.matches} choices disagree with the closest pattern. Check for transcription errors or mixed copies.
+        </span>}
+        {item.mixture && <span className="hint">A combination of {item.mixture.size} copies could explain all readable choices. Check the fragments separately.</span>}
         {!item.accept && <span className="hint">{item.reason}</span>}
       </div>)}
     </section>}
@@ -39,6 +44,8 @@ export default function Result({ r }) {
     {ph && <section className="card"><h3>{r.photos.length > 1 ? 'Photos' : 'Photo'}</h3>
       <div className="tabs2" role="group" aria-label="Choose a photo">{r.photos.map((p, i) => <button key={p.sha256} aria-pressed={i === shown} onClick={() => setShown(i)}><b>{p.name}</b>
         <span>{p.accept ? `Matches ${p.best_centre} on its own` : p.n_gaps ? 'Not enough on its own' : 'Could not be read'}</span></button>)}</div>
+      {ph.recovery && <p className="hint">{ph.recovery === 'motion' ? 'Motion correction applied · estimated blur ' + ph.motion_px + ' px'
+        : ph.recovery === 'sharpen' ? 'Sharpening improved text alignment' : 'Standard photo processing'}</p>}
       {ph.overlay ? <><p className="legend"><i className="g" />Shift fits the centre <i className="r" />Doesn’t fit <i className="n" />Not a marked word</p><a href={ph.overlay} download={`leaktrace_${r.id}_${shown + 1}.jpg`}><img className="ov" src={ph.overlay} alt={`Measured word shifts drawn on ${ph.name}`} /></a></>
         : <p className="empty">No spacing overlay available for this result.</p>}</section>}
     <section className="card"><details><summary>Technical details</summary><dl>
