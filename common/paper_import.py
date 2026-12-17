@@ -15,6 +15,9 @@ import numpy as np
 MAX_PAGES = 30          # pages read from one PDF
 MAX_OCR_PAGES = 20      # scanned pages sent through OCR
 MAX_DOCX_XML = 20 << 20  # bytes of word/document.xml after unzipping
+MAX_PAGE_PIXELS = 12_000_000  # one rendered scan page; A4 at 300 dpi is 8.7 million
+MAX_LINES = 5000        # text lines in one paper
+OCR_SECONDS = 60        # Tesseract time limit per page
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
@@ -28,7 +31,10 @@ HEADING = re.compile(r"^\s*(?:general\s+)?instructions?\s*:?\s*$|^\s*(?:सा�
 def ocr(image, lang):
     import pytesseract
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
-    return pytesseract.image_to_string(gray, lang="hin+eng" if lang == "hi" else "eng").splitlines()
+    try:
+        return pytesseract.image_to_string(gray, lang="hin+eng" if lang == "hi" else "eng", timeout=OCR_SECONDS).splitlines()
+    except RuntimeError as exc:  # pytesseract reports its timeout this way
+        raise ValueError("Reading this page took too long. Use a smaller, clearer scan.") from exc
 
 
 def pdf_lines(raw, lang):
@@ -43,7 +49,9 @@ def pdf_lines(raw, lang):
             raise ValueError(f"A scanned PDF can have at most {MAX_OCR_PAGES} pages.")
         lines = []
         for page in doc:  # scanned: no text layer
-            pix = page.get_pixmap(dpi=300, colorspace=pymupdf.csGRAY)
+            # 300 dpi, lowered for oversized pages so a crafted page size cannot exhaust memory.
+            area = max(page.rect.width * page.rect.height, 1) / 72 ** 2
+            pix = page.get_pixmap(dpi=max(1, min(300, int((MAX_PAGE_PIXELS / area) ** .5))), colorspace=pymupdf.csGRAY)
             lines += ocr(np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width), lang)
         return lines, True
 
@@ -57,10 +65,18 @@ def docx_lines(raw):
             xml = archive.read(info)
     except (zipfile.BadZipFile, KeyError) as exc:
         raise ValueError("This is not a readable .docx Word file.") from exc
-    if b"<!DOCTYPE" in xml or b"<!ENTITY" in xml:
+    # Word writes UTF-8. Check and parse the same decoded text, so another encoding
+    # cannot hide a DTD or entity declaration from the check.
+    try:
+        text_xml = xml.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("This Word file is not in the expected format.") from exc
+    declared = re.match(r"\s*<\?xml[^>]*encoding=[\"']([^\"']+)", text_xml)
+    if (declared and declared.group(1).lower().replace("_", "-") not in ("utf-8", "utf8")) or re.search(r"<!(DOCTYPE|ENTITY)", text_xml, re.I):
         raise ValueError("This Word file contains unsupported markup.")
+    text_xml = re.sub(r"^\s*<\?xml[^>]*\?>", "", text_xml)  # str input; the declaration is already checked
     lines, counters = [], {}
-    for p in ElementTree.fromstring(xml).iter(W + "p"):
+    for p in ElementTree.fromstring(text_xml).iter(W + "p"):
         text = "".join(n.text or "" if n.tag == W + "t" else " " for n in p.iter() if n.tag in (W + "t", W + "tab", W + "br"))
         if not text.strip():
             continue
@@ -86,19 +102,23 @@ def start(line):
 
 
 def join(lines):
-    """Rejoin lines a PDF or OCR wrapped, mending words hyphenated across lines."""
-    out = ""
+    """Rejoin lines a PDF or OCR wrapped, mending words hyphenated across lines. Linear time."""
+    parts = []
     for line in lines:
         line = line.strip()
-        if out.endswith("-") and line[:1].islower():
-            out = out[:-1] + line
+        if not line:
+            continue
+        if parts and parts[-1].endswith("-") and line[:1].islower():
+            parts[-1] = parts[-1][:-1] + line
         else:
-            out = (out + " " + line).strip()
-    return re.sub(r"\s+", " ", out)
+            parts.append(line)
+    return re.sub(r"\s+", " ", " ".join(parts))
 
 
 def split(lines):
     lines = [x.strip() for x in lines if x.strip() and not PAGE_NUMBER.match(x)]
+    if len(lines) > MAX_LINES:
+        raise ValueError(f"This paper has more than {MAX_LINES} lines of text.")
     if not lines:
         raise ValueError("No text was found in this file.")
     title, body = lines[0], lines[1:]

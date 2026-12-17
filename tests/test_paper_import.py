@@ -117,3 +117,26 @@ def test_endpoint_checks_role_and_input(tmp_path, monkeypatch):
     r = c.post("/api/inspect", data={"automatic": "true"}, files={"paper": ("paper.json", paper), "centres": ("c.csv", b"East\nWest\nNorth")})
     assert r.is_success, r.text
     assert "renewable energy" not in (tmp_path / "audit.jsonl").read_text()
+
+
+def test_crafted_files_cannot_exhaust_the_server(monkeypatch):
+    import pytest
+    from common import paper_import
+    # A DTD hidden by another encoding is still refused.
+    xml = ('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY a "aaaa">]>'
+           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>').encode("utf-16")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("word/document.xml", xml)
+    with pytest.raises(ValueError):
+        extract("evil.docx", out.getvalue(), "en", read)
+    # A scanned page 100 inches wide renders within the pixel budget.
+    sizes = []
+    monkeypatch.setattr(paper_import, "ocr", lambda image, lang: sizes.append(image.size) or ["Title", "1. One question here."])
+    with pymupdf.open() as doc:
+        doc.new_page(width=7200, height=7200)
+        huge = doc.tobytes()
+    assert extract("huge.pdf", huge, "en", read)["questions"] == ["One question here."]
+    assert sizes and sizes[0] <= paper_import.MAX_PAGE_PIXELS
+    with pytest.raises(ValueError):
+        paper_import.split(["line"] * (paper_import.MAX_LINES + 2))
