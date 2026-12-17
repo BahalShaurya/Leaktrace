@@ -5,3 +5,15 @@ are by the PaddlePaddle Authors. The [ONNX conversion and character dictionary](
 are by Satoru Nakamura. Apache License 2.0 is included. The three artifacts
 are unmodified. SHA-256 checks are in decode/handwriting.py. The app runs
 inference locally. This release targets clear English handwriting.
+
+## Optional stronger reader: TrOCR
+
+[Microsoft TrOCR base handwritten](https://huggingface.co/microsoft/trocr-base-handwritten)
+(MIT licence), using the fp32 ONNX export by
+[Xenova](https://huggingface.co/Xenova/trocr-base-handwritten) at revision
+e301d1c4. Fetch it once with `python scripts/get_handwriting_model.py`; it
+lands in `trocr/` here (2.2 GB, not in git) and is checksum-verified. When
+present it reads every detected line; the PP-OCRv5 detector still finds the
+lines. The int8 export of the same model invents text on real photos and is
+not supported. On real GNHK handwriting (E17) TrOCR recovered 57% of words
+against 35% for the bundled mobile reader.

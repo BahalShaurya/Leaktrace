@@ -52,20 +52,40 @@ async function open(port, token) {
   win.on('closed', () => close())
   await win.loadURL(origin)
   if (!test) return win.show()
-  const status = await win.webContents.executeJavaScript('document.title')
-  const setup = await fetch(origin + '/api/health', { headers }).then(r => r.json())
   const denied = await fetch(origin + '/api/health')
-  if (!status.includes('LeakTrace') || !setup.setup || denied.status !== 403) throw Error('Desktop self-test failed')
-  const ok = await win.webContents.executeJavaScript('(' + (async function () {
-    const data = new URLSearchParams({ user: 'demo', password: 'temporary-test-account' })
-    const post = path => fetch(path, { method: 'POST', body: data })
-    const first = await post('/api/desktop/setup')
-    const second = await post('/api/desktop/setup')
-    const draw = await post('/api/classroom/draw')
-    return first.ok && second.status === 409 && draw.ok && (await draw.json()).questions.length === 10
+  if (denied.status !== 403) throw Error('Desktop server answered without the private header')
+  // Drive the real screens: first-account form, Teacher demo draw, repeat setup refused, sign out.
+  const result = await win.webContents.executeJavaScript('(' + (async function () {
+    const until = async (find, ms = 30000) => {
+      for (let t = 0; t < ms; t += 100) { const x = find(); if (x) return x; await new Promise(r => setTimeout(r, 100)) }
+      throw Error('Timed out waiting for the page')
+    }
+    const button = name => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === name)
+    const type = (sel, value) => {
+      const el = document.querySelector(sel)
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    try {
+      await until(() => document.querySelector('#su'))
+      type('#su', 'demo'); type('#sp', 'short'); type('#sa', 'short')
+      await new Promise(r => setTimeout(r, 100))
+      if (!button('Create account').disabled) return 'short password accepted'
+      type('#sp', 'temporary-test-account'); type('#sa', 'temporary-test-account')
+      await until(() => !button('Create account').disabled)
+      button('Create account').click()
+      ;(await until(() => button('Teacher demo'))).click()
+      ;(await until(() => button('Draw a random paper'))).click()
+      await until(() => document.querySelectorAll('.quiz li').length === 10)
+      const again = await fetch('/api/desktop/setup', { method: 'POST', body: new URLSearchParams({ user: 'other', password: 'another-test-account' }) })
+      if (again.status !== 409) return 'repeat setup allowed'
+      button('Sign out').click()
+      await until(() => document.querySelector('#u') && !document.querySelector('#su'))
+      return 'ok'
+    } catch (e) { return e.message }
   }).toString() + ')()')
-  if (!ok) throw Error('Private desktop onboarding failed')
-  console.log('LeakTrace desktop passed server isolation, first account, cookie and draw.')
+  if (result !== 'ok') throw Error('Desktop self-test failed: ' + result)
+  console.log('LeakTrace desktop passed server isolation, first-account screen, password rule, cookie, Teacher demo draw, repeat-setup block and sign out.')
   close()
 }
 

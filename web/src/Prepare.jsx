@@ -3,6 +3,8 @@ import { call, form, when, plural } from './api.js'
 import FilePick from './FilePick.jsx'
 import Review from './Review.jsx'
 
+const TEXT = /\.(json|txt)$/i
+
 export default function Prepare() {
   const [paper, setPaper] = useState([]), [centres, setCentres] = useState([]), [key, setKey] = useState(''), [show, setShow] = useState(false)
   const [lang, setLang] = useState('en'), [delta, setDelta] = useState('0.30'), [eps, setEps] = useState('0.30')
@@ -13,11 +15,31 @@ export default function Prepare() {
   const [mode, setMode] = useState('spacing'), [review, setReview] = useState(null)
   const [approved, setApproved] = useState(false), [excluded, setExcluded] = useState([])
   const [busy, setBusy] = useState(false)
+  // A PDF, Word file or photo becomes an editable draft that the preparer must check.
+  const [draft, setDraft] = useState(null), [checked, setChecked] = useState(false), [reading, setReading] = useState(false), seq = useRef(0)
+  const parts = draft && {
+    title: draft.title.trim(),
+    instructions: draft.instructions.split('\n').map(t => t.trim()).filter(Boolean),
+    questions: draft.questions.split(/\n\s*\n/).map(t => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean),
+  }
   const automatic = mode === 'automatic', layered = mode !== 'spacing'
   const reviewing = layered && !review
   function reset() {
     setApproved(false); setExcluded([]); setReview(null); setErr(''); setSt(null)
   }
+  async function load(files, language = lang) {
+    const id = ++seq.current
+    reset(); setPaper(files); setDraft(null); setChecked(false)
+    const f = files[0]
+    if (!f || TEXT.test(f.name)) return setReading(false)
+    setReading(true)
+    try {
+      const d = await call('/api/paper/extract', { method: 'POST', body: form({ paper: f, lang: language }) })
+      if (id === seq.current) setDraft({ ...d, instructions: d.instructions.join('\n'), questions: d.questions.join('\n\n') })
+    } catch (x) { if (id === seq.current) { setErr(x.message); setPaper([]) } }
+    finally { if (id === seq.current) setReading(false) }
+  }
+  function edit(field, value) { reset(); setChecked(false); setDraft(d => ({ ...d, [field]: value })) }
   function toggle(id) {
     setApproved(false)
     setExcluded(items => items.includes(id) ? items.filter(i => i !== id) : [...items, id])
@@ -28,7 +50,8 @@ export default function Prepare() {
     if (busy || running || (layered && review && !approved)) return
     setErr(''); setSt(null); setJob(null); setBusy(true)
     try {
-      const source = { paper: paper[0], centres: centres[0], lang, automatic }
+      const file = parts ? new File([JSON.stringify({ lang, subtitle: '', ...parts })], 'paper.json', { type: 'application/json' }) : paper[0]
+      const source = { paper: file, centres: centres[0], lang, automatic }
       if (reviewing) {
         setReview(await call('/api/inspect', { method: 'POST', body: form(source) }))
         return
@@ -55,7 +78,20 @@ export default function Prepare() {
     <div className="cols">
       <form className="card" onSubmit={start}>
         <fieldset disabled={busy || running}>
-        <FilePick label="Exam paper" hint="Text with a blank line between questions, or a LeakTrace JSON file" accept=".json,.txt" files={paper} onFiles={v => { if (!busy && !running) {reset(); setPaper(v)} }} />
+        <FilePick label="Exam paper" hint="PDF, Word (.docx), photo or scan, plain text with a blank line between questions, or a LeakTrace JSON file" accept=".json,.txt,.pdf,.docx,.png,.jpg,.jpeg" files={paper} onFiles={v => { if (!busy && !running) load(v) }} />
+        {reading && <p className="hint" role="status">Reading the paper… a scan or photo can take a minute.</p>}
+        {draft && <div className="field draft">
+          <h3>Check the paper</h3>
+          <p className="hint">{draft.ocr ? 'Read from a scan or photo by OCR. Compare every word with the original, especially numbers, marks and symbols.' : 'Text taken from the file. Check where each question starts and ends.'}
+            {!draft.numbered && ' No question numbers were found, so each line became a question. Join or split them below.'} Question numbers are added automatically.</p>
+          <label htmlFor="dt">Title</label>
+          <input id="dt" type="text" value={draft.title} onChange={e => edit('title', e.target.value)} />
+          <label htmlFor="di">Instructions · one per line</label>
+          <textarea id="di" rows={4} value={draft.instructions} onChange={e => edit('instructions', e.target.value)} />
+          <label htmlFor="dq">Questions · a blank line between questions · {plural(parts.questions.length, 'question')}</label>
+          <textarea id="dq" rows={12} value={draft.questions} onChange={e => edit('questions', e.target.value)} />
+          <label className="choice"><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} /> I checked the title and every question against the original</label>
+        </div>}
         <FilePick label="List of centres" hint="A .csv or .txt file with one centre name per line, up to 5,000" accept=".csv,.txt" files={centres} onFiles={v => { if (!busy && !running) {reset(); setCentres(v)} }} />
         <div className="field"><label htmlFor="mode">Watermark layers</label>
           <select id="mode" value={mode} onChange={e => { reset(); setMode(e.target.value) }}>
@@ -65,7 +101,7 @@ export default function Prepare() {
           </select>
           <span className="hint">{automatic ? 'Generate English or Hindi alternatives locally from the original questions. Supplied pairs are ignored.' : layered ? 'Upload JSON with an alternatives array.' : 'Keep the wording identical on all copies.'}</span>
         </div>
-        <div className="field"><label htmlFor="l">Language for text files</label><select id="l" value={lang} onChange={e => { reset(); setLang(e.target.value) }}><option value="en">English</option><option value="hi">Hindi</option></select></div>
+        <div className="field"><label htmlFor="l">Paper language</label><select id="l" value={lang} onChange={e => { setLang(e.target.value); if (draft?.ocr) load(paper, e.target.value); else reset() }}><option value="en">English</option><option value="hi">Hindi</option></select></div>
         {review && <Review report={review} approved={approved} excluded={excluded} toggle={toggle} onChange={e => setApproved(e.target.checked)} />}
         {!reviewing && <>
         <div className="field"><label htmlFor="k">Secret key</label>
@@ -77,7 +113,7 @@ export default function Prepare() {
           <div className="row"><div className="field"><label htmlFor="d">Words (pt)</label><input id="d" type="number" step="0.05" min="0.05" max="1.5" value={delta} onChange={e => setDelta(e.target.value)} /></div>
             <div className="field"><label htmlFor="e">Lines (pt)</label><input id="e" type="number" step="0.05" min="0.05" max="1.5" value={eps} onChange={e => setEps(e.target.value)} /></div></div></details>
         </>}
-        <button className="go" disabled={!paper.length || !centres.length || (!reviewing && (key.trim().length < 12 || (layered && !approved))) || busy || running}>
+        <button className="go" disabled={!paper.length || !centres.length || reading || (draft && (!checked || !parts.title || !parts.questions.length)) || (!reviewing && (key.trim().length < 12 || (layered && !approved))) || busy || running}>
           {busy ? 'Checking paper…' : running ? 'Making copies…' : reviewing ? 'Review wording' : 'Make copies'}
         </button>
         </fieldset>

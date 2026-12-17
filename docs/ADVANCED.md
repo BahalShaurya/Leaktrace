@@ -1,8 +1,8 @@
 # Advanced watermarking | 17 December 2026
-> **17 December 2026 · Work in progress.** Read [the current handoff](../HANDOFF.md)
-> and [classroom notes](CLASSROOM.md) before using this earlier release guide.
-> The new multi-centre wording rule requires full agreement on readable
-> choices. Electron and handwriting UI integration is unfinished.
+> **17 December 2026 · Classroom and desktop upgrade.** The teacher demo,
+> handwriting reader and Windows desktop window are wired in and tested on
+> synthetic data. Plain-language summary: [DEMO_GUIDE.md](DEMO_GUIDE.md). Engineering
+> notes: [CLASSROOM.md](CLASSROOM.md) and [the handoff](../HANDOFF.md).
 
 The app can now make two independently keyed wording choices inside a single
 question. It checks proposed edits offline, attempts photo restoration before

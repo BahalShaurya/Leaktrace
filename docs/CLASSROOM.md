@@ -1,4 +1,4 @@
-# Classroom and desktop | In-progress engineering notes
+# Classroom and desktop | Engineering notes
 
 Read [HANDOFF.md](../HANDOFF.md) first. This checkpoint follows eb4d945.
 The normal app is a React web client served by FastAPI in Ubuntu 24.04
@@ -12,8 +12,8 @@ Python engine privately. The earlier browser workflow stays available.
 | Mixed copies | common/mixture.py groups both readings in one question. A candidate has to match the whole observed question to explain it. common/wording.py withholds a multi-centre wording lead if any readable vote disagrees. api/layers.py vetoes even one contradictory duplicate. Result.jsx and api/report.py show review question numbers where available. |
 | Handwriting | decode/handwriting.py loads local English PP-OCRv5 detection and recognition models through ONNX Runtime. It finds lines, corrects their angle, reads them and marks uncertain lines. Model hashes and Apache licence are included under models/handwriting. No network at inference time. |
 | Classroom | common/classroom.py has ten English questions with two instruction choices each. api/classroom.py generates ten anonymous one-page image PDFs, a blind random draw and a separate reveal. It uses a fixed public mock key and no real cases. |
-| UI | web/src/Classroom.jsx and Handwriting.jsx and new CSS are written. App.jsx still lacks the tab and first-account UI. Investigate.jsx still lacks the handwriting mode. No production web build or browser test has yet exercised those new components. |
-| Desktop | desktop/main.cjs, package.cjs, package.json and scripts/desktop.py exist. The local ignored desktop/dist/LeakTrace.exe passed a hidden test with temporary data. It needs this checkout, built web/dist and working WSL. It is not a standalone installer. |
+| UI | App.jsx registers the Teacher demo tab (investigator role) and shows a first-account form when /api/health reports setup=true. Investigate.jsx has a Printed/Handwritten switch for wording cases; Handwriting.jsx reads several pages in order and joins them. Handwritten mode sends only the reviewed text, never the photo, so it is excluded from spacing analysis. Analyse is disabled while OCR runs. |
+| Desktop | desktop/main.cjs, package.cjs, package.json, package-lock.json (Electron 43.3.0) and scripts/desktop.py. start-desktop.bat builds web, installs Electron with npm ci on first run, assembles desktop/dist/LeakTrace.exe and opens it. Needs this checkout, built web/dist and WSL. Not a standalone installer. |
 | Verification | tests/test_classroom.py, tests/test_security.py, eval/e14_sparse.py and eval/e15_handwriting.py. Local ignored logs are under .venv and outputs/e14 and outputs/e15. |
 
 ### API contracts
@@ -76,6 +76,38 @@ draws one centre, OCRs a different mock PDF and checks that the result
 follows the pixels. The hidden Electron test passed isolation, account
 setup, blocking repeat setup, session cookie and drawing questions over
 the API. It did not click through the new React screens.
+
+### Claude verification · 17 December 2026
+
+- Production web build passed. scripts/smoke_web.py (extended) passed on
+  the mock server: the earlier flow plus a three-page handwritten-mode
+  trace of a prepared English case (West, 32/32 choices, adjusted p
+  6.98e-10, no photo tab), Teacher demo pack (10 image-only PDFs), a draw,
+  an Ink Free synthetic handwriting photo traced to the drawn centre and
+  revealed as Match, a truncated correction giving Inconclusive, Draw
+  again clearing the transcript, and printed Centre 07 tracing to Centre
+  07 regardless of the draw. Widths 375 px and 1280 px had no overflow.
+- The ordinary-case handwritten check used printed page images through
+  the handwriting reader, not handwriting fonts.
+- API probes: blank and black photos return no lines; a non-image returns
+  400; a forged reveal returns 400. All 90 ordered 5+5 mixes of two
+  classroom centres are withheld.
+- Electron --self-test now drives the React screens: first-account form,
+  short-password block, account creation and cookie, Teacher demo draw,
+  409 on repeat setup, sign out to the normal login. Exit code 0. No
+  scripts.desktop process remained in WSL afterwards.
+- Full suite, E14 and E15 reruns: see the WORKLOG entry for this date.
+- E16 · real human handwriting (GNHK, CC BY 4.0, 172 real camera photos
+  from writers around the world). Reader alone: mean character error 38%
+  (median 30%), 41% of words recovered, 36% of isolated word crops exact.
+  Quiz pages rebuilt from real handwritten word crops (50 of 54 words real,
+  4 absent from GNHK drawn in a font), 3 writer mixes x 10 centres: raw OCR
+  traced 0/30, wrongly named 0/30, withheld 30/30, 63% word error. So with
+  real handwriting the reviewed transcript does the work: expect to retype
+  most words. The withholding rule held (no false centre). E15's 30/30 used
+  computer fonts and overstates real performance.
+  Run: `python -m eval.e16_real_handwriting <gnhk folder> [--tracing-only]`.
+  GNHK is not redistributed; it was downloaded to ../datasets/gnhk.
 
 ## Commands from the project root in PowerShell
 

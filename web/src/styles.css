@@ -58,3 +58,7 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 .quiz li::marker{font-weight:700;color:var(--acc)}
 .classroom .card{min-width:0;overflow-wrap:anywhere}
 @media(max-width:850px){.classroom{grid-template-columns:minmax(0,1fr)}}
+.choice{display:flex;gap:10px;align-items:center;margin:6px 0;font-weight:400;cursor:pointer}
+.choice input{width:auto;margin:0}
+.draft input,.draft textarea{margin-bottom:12px}
+.draft h3{margin-top:0}
