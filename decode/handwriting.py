@@ -178,6 +178,12 @@ def lines(image, detector):
         yield sorted(row, key=lambda r: r[0])
 
 
+def row_crop(image, row):
+    corners = np.array([p for *_, src in row for p in (src[0], src[1], src[2], src[1] + src[2] - src[0])])
+    (x0, y0), (x1, y1) = np.maximum(corners.min(0).astype(int), 0), corners.max(0).astype(int)
+    return image[y0:y1, x0:x1] if y1 - y0 > 8 and x1 - x0 > 8 else None
+
+
 def transcribe(image):
     if min(image.shape[:2]) < 64:
         raise ValueError("Use an upright photo showing the whole page.")
@@ -190,10 +196,9 @@ def transcribe(image):
             count += len(row)
             if count > 120:
                 raise ValueError("Too many regions. Crop to one page and try again.")
-            corners = np.array([p for *_, src in row for p in (src[0], src[1], src[2], src[1] + src[2] - src[0])])
-            (x0, y0), (x1, y1) = np.maximum(corners.min(0).astype(int), 0), corners.max(0).astype(int)
-            if y1 - y0 > 8 and x1 - x0 > 8:
-                crops.append(image[y0:y1, x0:x1])
+            crop = row_crop(image, row)
+            if crop is not None:
+                crops.append(crop)
             continue
         words, scores = [], []
         for _, _, height, width, src in row:

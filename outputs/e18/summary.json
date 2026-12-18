@@ -1,0 +1,44 @@
+{
+  "margin 1": {
+    "quiz_correct": 0,
+    "quiz_wrong": 0,
+    "gnhk_traced": 0,
+    "quiz_observed": 8.8,
+    "gnhk_observed": 2.3
+  },
+  "margin 2": {
+    "quiz_correct": 0,
+    "quiz_wrong": 0,
+    "gnhk_traced": 0,
+    "quiz_observed": 8.6,
+    "gnhk_observed": 2.1
+  },
+  "margin 4": {
+    "quiz_correct": 0,
+    "quiz_wrong": 0,
+    "gnhk_traced": 0,
+    "quiz_observed": 8.1,
+    "gnhk_observed": 1.1
+  },
+  "margin 1 widened": {
+    "quiz_correct": 0,
+    "quiz_wrong": 0,
+    "gnhk_traced": 0,
+    "quiz_observed": 14.0,
+    "gnhk_observed": 4.0
+  },
+  "margin 2 widened": {
+    "quiz_correct": 0,
+    "quiz_wrong": 0,
+    "gnhk_traced": 0,
+    "quiz_observed": 12.5,
+    "gnhk_observed": 3.9
+  },
+  "margin 4 widened": {
+    "quiz_correct": 0,
+    "quiz_wrong": 0,
+    "gnhk_traced": 0,
+    "quiz_observed": 10.5,
+    "gnhk_observed": 2.7
+  }
+}
