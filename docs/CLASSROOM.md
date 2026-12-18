@@ -1,4 +1,7 @@
 # Classroom and desktop | Engineering notes
+> **18 December 2026 · Teacher demo tab removed** from the web and desktop app at the
+> owner's request. The classroom exercise and its /api/classroom routes stay in the
+> backend (tests and the E15–E18 handwriting experiments use them).
 
 Read [HANDOFF.md](../HANDOFF.md) first. This checkpoint follows eb4d945.
 The normal app is a React web client served by FastAPI in Ubuntu 24.04
@@ -117,6 +120,11 @@ the API. It did not click through the new React screens.
   | Character error, mean / median | 38.4% / 30.4% | 44.1% / 32.6% |
   | Pages with inserted text (CER > 100%) | 7 | 17 |
   | Collage quiz pages traced | 0/30, 0 wrong | 0/30, 0 wrong |
+- E18 · paper-guided reading (experiment, not in the app): TrOCR scores the
+  known versions of each line instead of free-reading. On 10 collage quiz
+  pages the mid-sentence give/state choice was 72 right, 0 wrong; the
+  first-word Name/List choice was at chance. Quiz pages traced 0/10; real
+  non-quiz pages falsely traced 0/10. See WORKLOG 18 December.
   
   TrOCR gets more words right on 137 of 172 pages (fewer on 31). Its
   character error is higher because when it is wrong it writes fluent wrong

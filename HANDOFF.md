@@ -1,5 +1,18 @@
 # LeakTrace handoff | Start here, Claude or Codex
 
+## Teacher demo tab removed · 18 December 2026 · not committed
+
+Owner asked to remove the Teacher demo tab. Removed web/src/Classroom.jsx,
+its TABS entry in App.jsx and the .classroom/.quiz CSS; scripts/smoke_web.py
+lost its teacher section and unused handwritten() helper; desktop/main.cjs
+--self-test now opens Past results instead of drawing a quiz. Backend
+common/classroom.py, api/classroom.py and tests are untouched (E15–E18 use
+them). Checks: web build OK, smoke_web.py passed (run it with the system
+Python that has Playwright), desktop rebuilt with
+`node desktop/package.cjs ../Studio/node_modules/electron/dist` and
+--self-test passed. ON HOLD by the owner: moving the classroom wording
+choices off the first word (E18 follow-up); nothing was changed for it.
+
 ## TrOCR, paper import and classroom upgrade · 17 December 2026 · pushed
 
 At the owner's request this work is committed on branch
@@ -56,8 +69,12 @@ Next steps:
 2. Done: pytest 109 passed, smoke_web.py and desktop --self-test passed.
 3. Update DEMO_GUIDE.md, CLASSROOM.md, README and models/handwriting/README.md
    (TrOCR attribution, MIT, how to fetch).
-4. Ask the owner before changing the tracer to tolerate OCR errors (fuzzy
-   phrase matching); it touches the false-match rules.
+4. Tried 18 Dec (see WORKLOG): word snapping did not help (removed).
+   Paper-guided reading (eval/e18_guided.py, experiment only) reads the
+   mid-sentence choice reliably (72 right, 0 wrong at margin 4) but the
+   first-word choice at chance, so 0/10 quiz pages traced (0/10 false on
+   non-quiz pages); 5-10 min a page. Owner to decide: move the classroom
+   choices off the first word and retest before wiring it into the app.
 5. DONE: PDF, Word and photo question papers. common/paper_import.py,
    POST /api/paper/extract (preparer), Prepare.jsx draft editor with a
    required "I checked" box (editing clears it; OCR papers re-read when the
