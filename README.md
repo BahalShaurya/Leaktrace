@@ -1,7 +1,6 @@
 # LeakTrace
-> **17 December 2026 · Classroom and desktop upgrade.** The teacher demo,
-> handwriting reader and Windows desktop window are wired in and tested on
-> synthetic data. Plain-language summary: [DEMO_GUIDE.md](docs/DEMO_GUIDE.md). Engineering
+> **17 December 2026 · Classroom and desktop upgrade.** The handwriting reader and Windows desktop window are wired in and tested on
+> synthetic data (the teacher demo tab was removed on 18 December). Plain-language summary: [DEMO_GUIDE.md](docs/DEMO_GUIDE.md). Engineering
 > notes: [CLASSROOM.md](docs/CLASSROOM.md) and [the handoff](HANDOFF.md).
 
 Trace a mock exam copy from photos, transcribed fragments or a combination
@@ -95,9 +94,7 @@ for conflicting readings. Spacing-only cases still accept photos only.
 For a stronger handwriting reader run `python scripts/get_handwriting_model.py`
 once (2.2 GB, see models/handwriting/README.md). For layered cases choose **Handwritten copy** to read photos of a handwritten
 leak locally. Check the transcript before analysing; only the text is used.
-**Teacher demo** draws one of ten anonymous one-page quizzes at random, reads a
-handwritten copy and reveals the hidden draw afterwards (see
-[DEMO_GUIDE.md](docs/DEMO_GUIDE.md)). **Past results** shows saved reports. The service stores hashes of transcripts
+**Past results** shows saved reports. The service stores hashes of transcripts
 and photo files, plus any generated overlays. Keep private text out of notes.
 
 

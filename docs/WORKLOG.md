@@ -332,3 +332,69 @@ whole phrases, words right matters most, so TrOCR stays the default when
 installed; reviewers must delete invented lines (they are usually flagged
 uncertain). The single-word metric uses the first 16 words of each page
 because TrOCR on every crop costs ~100 s a page.
+
+## 18 December 2026 · Handwriting tracing experiments, E18 (Claude)
+
+Goal: make raw handwriting readings trace without retyping. Two ideas tried.
+
+1. Snapping misread words to the nearest word on the paper (difflib, with a
+   margin between the two closest words). Removed: on the 30 E16 collage
+   pages it raised readable wording choices from 12 to 14 in total. TrOCR
+   does not misspell, it writes fluent wrong words ("two sources of chief
+   officers"), so nothing is close enough to snap. Before removing it, E9,
+   E11, E13 and E14 gave identical results with it on and off, and pytest
+   passed 124.
+
+2. Paper-guided reading (eval/e18_guided.py, experiment only, NOT in the
+   app). Each detected line is free-read, the closest question spans are
+   shortlisted, and TrOCR scores log P(span | line image) for every version
+   of those spans (teacher forcing, case-blind: "name" and "Name" both
+   scored, best kept). A version counts only if it beats the other versions
+   of the same span by a margin. The text then goes through the unchanged
+   classroom tracer. 10 collage quiz pages + 10 real GNHK pages that are not
+   the quiz (outputs/e18):
+
+   | Margin (nats) | give/state choice right / wrong | first-word choice right / wrong | Quiz traced | Non-quiz falsely traced |
+   | --- | --- | --- | --- | --- |
+   | 1 | 74 / 2 | 4 / 8 | 0/10 | 0/10 |
+   | 4 | 72 / 0 | 4 / 5 | 0/10 | 0/10 |
+   | 4, span widened a word | 75 / 1 | 8 / 21 | 0/10 | 0/10 |
+
+   Free reading gave 0 to 2 choices a page; guided reading gives about 8 to
+   9, and the mid-sentence give/state choice is essentially always right.
+   The first-word choice (Name/List) is at chance or worse, even scored
+   case-blind and with the span widened, though the word is inside the line
+   crop. Summed scores also favour the span without the first word. Half
+   the classroom exercise's 20 choices are first words, so no page reaches
+   the tracer's threshold. Nothing false was traced.
+
+   Cost: 5 to 10 minutes a page on this laptop (every candidate re-runs the
+   decoder's image attention). Too slow for the app as written.
+   Needs merges.txt from the pinned TrOCR revision (not fetched by
+   get_handwriting_model.py; sha256 1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5),
+   kept in ../datasets/candidates/trocr_merges.
+   Run: `PYTHONPATH=. .venv/Scripts/python.exe -X utf8 eval/e18_guided.py <gnhk> <merges.txt> quiz|gnhk [pages]`,
+   then `... summary`.
+
+Other changes: decode/handwriting.py row_crop() factored out of transcribe()
+(same behaviour); E16 Part B rows now store the transcript (text field) so
+tracing rules can be retried offline.
+
+Open decision for the owner: move the classroom exercise's wording choices
+off the first word (mid-sentence choices read reliably), rerun E18, and only
+then wire guided reading into the app and make it fast.
+
+## 18 December 2026 · Teacher demo tab removed (Claude)
+
+- Owner request: remove the Teacher demo tab from the application.
+- Removed web/src/Classroom.jsx, the TABS entry and import in App.jsx, the
+  first-account hint's mention of it, and the .classroom/.quiz CSS rules.
+- scripts/smoke_web.py: teacher section and the now-unused handwritten()
+  helper and imports removed. desktop/main.cjs --self-test clicks Past
+  results instead of drawing a quiz.
+- Kept: common/classroom.py, api/classroom.py (/api/classroom/*), and
+  tests/test_classroom.py; the E15–E18 handwriting experiments use them.
+- Checks: `npm run build` in web OK; smoke_web.py passed against
+  scripts.smoke_server; desktop rebuilt with the installed Electron runtime
+  and --self-test passed.
+- On hold by the owner: moving the wording choices off the first word.

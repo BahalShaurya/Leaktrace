@@ -3,7 +3,6 @@ import { call, form } from './api.js'
 import Prepare from './Prepare.jsx'
 import Investigate from './Investigate.jsx'
 import History from './History.jsx'
-import Classroom from './Classroom.jsx'
 
 function Login({ onLogin }) {
   const [user, setUser] = useState(''), [password, setPassword] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
@@ -26,7 +25,7 @@ function Setup({ onLogin }) {
     try { onLogin(await call('/api/desktop/setup', { method: 'POST', body: form({ user, password }) })) } catch (x) { setErr(x.message); setBusy(false) }
   }
   return (<form className="card login" onSubmit={go}><h1>Create the first account</h1>
-    <p className="hint">This account can prepare copies, trace leaks and run the teacher demo. It stays on this computer.</p>
+    <p className="hint">This account can prepare copies and trace leaks. It stays on this computer.</p>
     <div className="field"><label htmlFor="su">User name</label><input id="su" type="text" autoComplete="username" autoFocus maxLength={40} value={user} onChange={e => setUser(e.target.value)} /></div>
     <div className="field"><label htmlFor="sp">Password (10 or more characters)</label><input id="sp" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} /></div>
     <div className="field"><label htmlFor="sa">Repeat password</label><input id="sa" type="password" autoComplete="new-password" aria-invalid={!!differ} value={again} onChange={e => setAgain(e.target.value)} />
@@ -34,7 +33,7 @@ function Setup({ onLogin }) {
     <button className="go" disabled={!user || short || again !== password || busy}>Create account</button>{err && <p className="err" role="alert">{err}</p>}</form>)
 }
 
-const TABS = [['prep', 'Prepare copies', 'preparer', Prepare], ['inv', 'Trace a leak', 'investigator', Investigate], ['hist', 'Past results', 'investigator', History], ['demo', 'Teacher demo', 'investigator', Classroom]]
+const TABS = [['prep', 'Prepare copies', 'preparer', Prepare], ['inv', 'Trace a leak', 'investigator', Investigate], ['hist', 'Past results', 'investigator', History]]
 
 export default function App() {
   const [me, setMe] = useState(undefined), [tab, setTab] = useState(null), [setup, setSetup] = useState(false)
