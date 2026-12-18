@@ -101,9 +101,14 @@ with sync_playwright() as engine:
     # Handwritten copy of a prepared case: only the reviewed text goes to /api/decode.
     page.get_by_text("Trace a leak", exact=True).click()
     page.get_by_label("Handwritten copy", exact=False).check()
+    page.locator("#k").fill(KEY)
     page.locator("input[type=file]").set_input_files(pages)
     expect(page.locator("#handText")).to_have_value(re.compile(r".{40,}", re.S), timeout=300000)  # TrOCR: ~15 s a dense page + first load
-    page.locator("#k").fill(KEY)
+    expect(page.get_by_text("Exam guidance applied.", exact=False)).to_be_visible()
+    confirmation = page.get_by_label("I checked the transcript", exact=False)
+    if confirmation.count():
+        expect(page.get_by_text("Analyse", exact=True)).to_be_disabled()
+        confirmation.check()
     page.get_by_text("Analyse", exact=True).click()
     page.locator(".verdict").wait_for(timeout=90000)
     assert page.locator(".tabs2").count() == 0, "handwritten photo must not enter spacing analysis"

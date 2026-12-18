@@ -92,8 +92,12 @@ unsuitable pairs, then confirm the remaining set. Save the secret privately.
 fragments for layered cases. The detector pools distinct phrases and checks
 for conflicting readings. Spacing-only cases still accept photos only.
 For a stronger handwriting reader run `python scripts/get_handwriting_model.py`
-once (2.2 GB, see models/handwriting/README.md). For layered cases choose **Handwritten copy** to read photos of a handwritten
-leak locally. Check the transcript before analysing; only the text is used.
+once (2.2 GB, see models/handwriting/README.md). For a layered English
+exam with an issued archive, enter the key and choose **Handwritten copy**
+before uploading. The local reader uses wording shared by the original
+and approved alternatives. Check suggested changes against the photo
+or restore the original OCR. Only the reviewed text is analysed.
+See [paper-guided handwriting tests and limits](docs/PAPER_GUIDED_OCR.md).
 **Past results** shows saved reports. The service stores hashes of transcripts
 and photo files, plus any generated overlays. Keep private text out of notes.
 

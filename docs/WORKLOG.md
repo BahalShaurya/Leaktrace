@@ -398,3 +398,63 @@ then wire guided reading into the app and make it fast.
   scripts.smoke_server; desktop rebuilt with the installed Electron runtime
   and --self-test passed.
 - On hold by the owner: moving the wording choices off the first word.
+
+## 18 December 2026 · Codex E19 handwriting verification
+
+Read Claude's revised HANDOFF.md at 0f6f34a and preserved the local edits.
+Used the installed checksum-verified TrOCR and compared it with PP-OCRv5.
+Added eval/e19_handwriting_check.py and eval/e19_case.py. Reproduction
+commands, timing and caveats are in [HANDWRITING_TEST.md](HANDWRITING_TEST.md).
+
+The regular WSL API returned West for an uncorrected four-page synthetic
+exam, 31 of 33 wording choices readable and all 31 agreeing. The exact
+reference recovered 33. Paired font simulations traced 20/20 with TrOCR
+and 17/20 with mobile. Both withheld all four controls. Two saved E16
+composite pages yielded no readable choices when re-run. Re-scored all
+30 archived TrOCR collage transcripts and checked the 172-page GNHK
+summaries. No fresh human trials or changes to scoring, app or layout.
+Leave E18 and placement of choices on hold. No commit, push or PR.
+
+## 18 December 2026 · E20 paper-guided OCR
+
+Continuing from E19 on upgrade/handwriting-followups. The owner asked for
+recognition guided by the original exam without erasing grammar marks.
+Compare all approved readings equally, protect explicit wording evidence,
+keep the raw reading available, and test against controls and fresh mock
+collages. Keep centre keys and scoring out of recognition. Leave the
+Teacher tab removed, and preserve existing scoring rules and concurrent
+edits outside the OCR work.
+
+Implemented paired row reads in decode/handwriting.py and conservative
+reference alignment in decode/guided.py. The API verifies archive access
+before constructing the guide. Investigate and Handwriting show the
+original OCR and proposed changes with a review gate, retry and restore.
+The browser sends only reviewed text to the existing decoder.
+No weights, wording generation, scoring, or centre assignments changed.
+E18 and the position of the first-word choices remain on hold.
+
+[Reproduction and measurements](PAPER_GUIDED_OCR.md) cover the regular
+case (eval/e19_case.py --guided) and synthetic quiz and collage pairs
+(eval/e20_guided.py). The regular case retained 31 correct choices out
+of 33 and traced West. Mobile improved from 17/20 to 20/20 on simulated
+quiz pages, with TrOCR at 20/20. Neither reader named a centre on the
+four controls. Ten harder synthetic collages remained inconclusive even
+after word error declined from 66.18% to 53.66%. Next, test short word
+regions on fresh mock collages without guessing instructions.
+
+Built web/dist. The full browser smoke test traced West through the
+handwriting form with 30/32 readable choices on a separate opt-out case.
+scripts/smoke_guided.py used a fixed response to check review, editing,
+switching modes and restoring OCR. Both passed. Stopped the disposable
+server. Full pytest passed 129 tests in 336.91 seconds. The follow-up
+five-test guide run included one test added after full-suite collection.
+The existing desktop passed its isolated self-test with the rebuilt web app.
+No repackaging. The concurrent paper/ work at 4935a32 and local paper
+outputs were left alone.
+
+## 18 December 2026 · GitHub handoff
+
+The owner requested a push after testing. E19 and E20 share one commit
+on upgrade/handwriting-followups for existing pull request #2. The commit
+excludes local paper exports, datasets, OCR outputs and model weights.
+Merge remains a separate decision.

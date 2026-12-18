@@ -184,27 +184,28 @@ def row_crop(image, row):
     return image[y0:y1, x0:x1] if y1 - y0 > 8 and x1 - x0 > 8 else None
 
 
-def transcribe(image):
+def read_page(image, *, paired=False):
+    """Return aligned (primary, optional second opinion) rows from the same regions."""
     if min(image.shape[:2]) < 64:
         raise ValueError("Use an upright photo showing the whole page.")
     detector, reader, chars = models()
     line_model = trocr()
-    result, crops = [], []
+    result, crops, positions = [], [], []
     count = 0
     for row in lines(image, detector):
-        if line_model:  # whole detected line through TrOCR
-            count += len(row)
-            if count > 120:
-                raise ValueError("Too many regions. Crop to one page and try again.")
+        count += len(row)
+        if count > 120:
+            raise ValueError("Too many regions. Crop to one page and try again.")
+        if line_model:
             crop = row_crop(image, row)
             if crop is not None:
+                positions.append(len(result))
                 crops.append(crop)
+        result.append([None, None])
+        if line_model and not paired:
             continue
         words, scores = [], []
         for _, _, height, width, src in row:
-            count += 1
-            if count > 120:
-                raise ValueError("Too many regions. Crop to one page and try again.")
             size = max(16, min(2048, round(48 * width / height)))
             matrix = cv2.getAffineTransform(src, np.float32([[0, 0], [size, 0], [0, 48]]))
             crop = cv2.warpAffine(image, matrix, (size, 48), borderMode=cv2.BORDER_REPLICATE)
@@ -218,7 +219,13 @@ def transcribe(image):
                 words.append(text)
                 scores.extend(probs[keep, ids[keep]].tolist())
         if words:
-            result.append(dict(text=" ".join(words), uncertain=bool(np.mean(scores) < .85)))
-    if crops:  # all lines of the page in one batched pass
-        result = [dict(text=t, uncertain=c < .80) for t, c in read_lines(crops, line_model) if t]
-    return result
+            result[-1][int(bool(line_model))] = dict(text=" ".join(words), uncertain=bool(np.mean(scores) < .85))
+    if crops:
+        for i, (text, confidence) in zip(positions, read_lines(crops, line_model), strict=True):
+            if text:
+                result[i][0] = dict(text=text, uncertain=bool(confidence < .80))
+    return [(primary, second) for primary, second in result if primary or second]
+
+
+def transcribe(image):
+    return [primary for primary, _ in read_page(image) if primary]
