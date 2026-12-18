@@ -13,11 +13,13 @@ from PIL import Image
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from common.config import DEFAULT_ALPHA
 from common.keys import SignBank, word_offsets, derive_key
 from embed.typeset import render, rasterise, to_image_pdf, FONTS
 from decode.pipeline import Decoder
-from decode.handwriting import transcribe
+from decode.handwriting import read_page, transcribe
+from decode.guided import PaperGuide
 from decode.overlay import draw_overlay, NOTICE
 from decode.advice import advise
 from api import auth, audit, report, layers, issued, classroom
@@ -27,6 +29,9 @@ from embed.layered import check_layout
 
 app = FastAPI(title="LeakTrace", description="Exam-paper leak attribution. " + NOTICE, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(classroom.router)
+# Refuse other Host names so a web page cannot reach this local service through DNS rebinding
+# (it matters more now that fresh installs have a known admin / 1234). Add a real host name here when deploying.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=os.environ.get("LEAKTRACE_HOSTS", "localhost,127.0.0.1,[::1],testserver").split(","))
 DATA = os.environ.get("LEAKTRACE_DATA", "outputs/cases")
 os.makedirs(DATA, exist_ok=True)
 ALPHA = float(os.environ.get("LEAKTRACE_ALPHA", DEFAULT_ALPHA))      # fixed by the operator, never by the person investigating
@@ -286,20 +291,33 @@ _HANDWRITING_SLOT = threading.Semaphore(1)
 
 
 @app.post("/api/handwriting")
-def handwriting(photo: UploadFile = File(...), me=Depends(auth.need("investigator"))):
+def handwriting(photo: UploadFile = File(...), case_id: str = Form("", max_length=32),
+                key: str = Form("", max_length=500), me=Depends(auth.need("investigator"))):
     raw = read_upload(photo, MAX_PHOTO, "photo")
     with _HANDWRITING_SLOT:
         img = read_photo(raw)
         if min(img.shape[:2]) < 64:
             raise HTTPException(400, "Use an upright photo showing the page.")
         try:
-            lines = transcribe(img)
+            guide = None
+            if case_id and key:
+                d = case_dir(case_id)
+                meta = load_json(f"{d}/meta.json")
+                if meta.get("wording") and meta.get("lang") == "en" and meta.get("check_issued"):
+                    # Only unlock the approved text with a verified case key.
+                    k = layers.case_key(case_id, meta, key)
+                    if k is None or not issued.matches(d, meta, k, meta["centres"][0]):
+                        raise HTTPException(400, "Cannot verify this exam key and archive. Check the key or use plain OCR.")
+                    paper = load_json(f"{d}/paper.json")
+                    plan = compile_plan(paper, len(meta["centres"]), meta["wording_alpha"])
+                    guide = PaperGuide(paper, plan)
+            result = guide.review(read_page(img, paired=True)) if guide else dict(lines=transcribe(img))
         except (FileNotFoundError, ImportError) as exc:
             raise HTTPException(503, "Install local handwriting models and ONNX Runtime.") from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-    log(me["user"], "handwriting", sha256=hashlib.sha256(raw).hexdigest(), lines=len(lines))
-    return dict(lines=lines)
+    log(me["user"], "handwriting", sha256=hashlib.sha256(raw).hexdigest(), lines=len(result["lines"]))
+    return result
 
 
 def _plain(v):

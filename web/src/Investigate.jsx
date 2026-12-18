@@ -8,18 +8,21 @@ export default function Investigate() {
   const [cases, setCases] = useState(null), [caseId, setCaseId] = useState(''), [key, setKey] = useState(''), [photos, setPhotos] = useState([]), [note, setNote] = useState('')
   const [busy, setBusy] = useState(false), [out, setOut] = useState(null), [err, setErr] = useState(''), top = useRef(null)
   const [texts, setTexts] = useState(['']), [hand, setHand] = useState(false), [handText, setHandText] = useState(''), [reading, setReading] = useState(false)
+  const [needsReview, setNeedsReview] = useState(false)
   const wording = cases?.find(c => c.case_id === caseId)?.wording
   // A handwritten copy keeps the wording but loses the printed spacing, so only its reviewed text is sent.
   const handMode = !!wording && hand
   const fragments = !wording ? [] : handMode ? [handText].filter(t => t.trim()) : texts.filter(t => t.trim())
   const sentPhotos = handMode ? [] : photos
   function changeCase(id) {
-    setCaseId(id); setKey(''); setTexts(['']); setHand(false); setHandText(''); setPhotos([]); setOut(null); setErr(''); setNote('')
+    setReading(false); setNeedsReview(false); setCaseId(id); setKey(''); setTexts(['']); setHand(false); setHandText(''); setPhotos([]); setOut(null); setErr(''); setNote('')
   }
   useEffect(() => { call('/api/cases').then(c => { setCases(c); if (c[0]) setCaseId(c[0].case_id) }).catch(e => setErr(e.message)) }, [])
   useEffect(() => { if (out) top.current?.scrollIntoView({ block: 'start' }) }, [out])
   async function run(e) {
-    e.preventDefault(); setBusy(true); setErr(''); setOut(null)
+    e.preventDefault()
+    if (handMode && (reading || needsReview)) return
+    setBusy(true); setErr(''); setOut(null)
     try { setOut(await call('/api/decode', { method: 'POST', body: form({ photo: sentPhotos, text: fragments, case_id: caseId, key, note }) })) } catch (x) { setErr(x.message) }
     setBusy(false)
   }
@@ -36,8 +39,11 @@ export default function Investigate() {
         <label className="choice"><input type="radio" name="mode" checked={!hand} onChange={() => { setHand(false); setOut(null); setErr('') }} /> Printed copy · photos or typed text</label>
         <label className="choice"><input type="radio" name="mode" checked={hand} onChange={() => { setHand(true); setOut(null); setErr('') }} /> Handwritten copy · read a photo of the handwriting</label>
       </div>}
-      {handMode ? <Handwriting key={caseId} multiple value={handText} change={t => { setHandText(t); setOut(null); setErr('') }} onBusy={setReading} />
-      : <><FilePick images multiple label="Photos of the leaked paper" hint="Up to 10 photos of the same copy. Small crops add up, but leave out blurry ones." accept="image/*" files={photos} onFiles={v => { if (!busy) {setPhotos(v); setOut(null)} }} />
+      {(handMode || handText || reading) && <div hidden={!handMode}>
+        <Handwriting key={caseId} caseId={caseId} examKey={key} onReview={setNeedsReview}
+          multiple value={handText} change={t => { setHandText(t); setOut(null); setErr('') }} onBusy={setReading} />
+      </div>}
+      {!handMode && <><FilePick images multiple label="Photos of the leaked paper" hint="Up to 10 photos of the same copy. Small crops add up, but leave out blurry ones." accept="image/*" files={photos} onFiles={v => { if (!busy) {setPhotos(v); setOut(null)} }} />
       {!!wording && <div className="field">
         <h3>Transcribed text</h3>
         <p className="hint">Use text alone or with photos. This case has {wording} wording choices. Each readable choice counts once. Only text hashes are saved.</p>
@@ -49,7 +55,7 @@ export default function Investigate() {
         {texts.length < 10 && <button type="button" className="quiet" onClick={() => setTexts([...texts, ''])}>Add fragment</button>}
       </div>}</>}
       <div className="field"><label htmlFor="n">Note for the report (optional)</label><input id="n" type="text" maxLength="500" placeholder="Where the photos were found" value={note} onChange={e => setNote(e.target.value)} /></div>
-      <button className="go" disabled={(!sentPhotos.length && !fragments.length) || !caseId || !key || busy || (handMode && reading)}>{busy ? 'Analysing…' : 'Analyse'}</button>
+      <button className="go" disabled={(!sentPhotos.length && !fragments.length) || !caseId || !key || busy || (handMode && (reading || needsReview))}>{busy ? 'Analysing…' : 'Analyse'}</button>
       {busy && !!sentPhotos.length && <p className="hint" role="status">This takes about 10 to 30 seconds for each photo.</p>}
       </fieldset>
       {err && <p className="err" role="alert">{err}</p>}

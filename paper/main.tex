@@ -1,0 +1,593 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[hidelinks]{hyperref}
+\usepackage{newtxtext,newtxmath}
+\makeatletter
+\newcommand{\linebreakand}{\end{@IEEEauthorhalign}\hfill\mbox{}\par\mbox{}\hfill\begin{@IEEEauthorhalign}}
+\makeatother
+
+\begin{document}
+
+\title{LeakTrace: Layered Keyed Fingerprinting of Printed Examination Papers for Tracing Leaks to Their Source Centre}
+
+\author{
+\IEEEauthorblockN{Abijith Kumar Sinha}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and}\\
+\textit{Engineering (Cyber Security)}\\
+RV College of Engineering\\
+Bengaluru, India\\
+abijithks.cy24@rvce.edu.in}
+\and
+\IEEEauthorblockN{Shaurya Bahal}
+\IEEEauthorblockA{\textit{Dept. of Information Science}\\
+\textit{and Engineering}\\
+RV College of Engineering\\
+Bengaluru, India\\
+shauryabahal.is24@rvce.edu.in}
+\and
+\IEEEauthorblockN{Bina C Krishna}
+\IEEEauthorblockA{\textit{Dept. of Computer Science}\\
+\textit{and Engineering}\\
+RV College of Engineering\\
+Bengaluru, India\\
+binackrishna.cs24@rvce.edu.in}
+\linebreakand
+\IEEEauthorblockN{Aamani Jha}
+\IEEEauthorblockA{\textit{Dept. of Information Science}\\
+\textit{and Engineering}\\
+RV College of Engineering\\
+Bengaluru, India\\
+aamanijha.is24@rvce.edu.in}
+\and
+\IEEEauthorblockN{K. Gajalakshmi}
+\IEEEauthorblockA{\textit{Dept. of Civil Engineering}\\
+RV College of Engineering\\
+Bengaluru, India\\
+gajalakshmik@rvce.edu.in}
+\and
+\IEEEauthorblockN{Ramaa A}
+\IEEEauthorblockA{\textit{Dept. of Industrial Engineering}\\
+\textit{and Management}\\
+RV College of Engineering\\
+Bengaluru, India\\
+ramaa@rvce.edu.in}
+}
+
+\maketitle
+
+\begin{abstract}
+Leaked examination papers force costly re-tests and undermine trust in public
+assessment, yet a leaked copy is usually a cropped, compressed phone photo or a
+retyped transcript, from which visible serial numbers and QR codes have been
+removed. We present LeakTrace, a local, open-source system that gives every
+examination centre a uniquely keyed copy of the same paper and later names the
+centre whose copy leaked. Two independent channels carry the key: sub-point
+word-gap and line shifts that survive photography, and reviewed choices between
+equivalent question wordings that survive retyping. Each decision uses an exact
+family-wise false-match bound, abstains when evidence is short or conflicting,
+screens for copies mixed from several centres, and checks a proposed lead
+against the archived issued page. In a physical-channel simulation with 200
+centres, full-page photos were attributed in 319 of 320 trials with no wrong
+centre named; crops of four or more text lines from phone-quality photos were
+attributed in 30 of 30 trials; and false matches occurred at 0.79 per thousand
+checks against an allowed rate of one per thousand over 99,425 checks. The wording
+channel attributed verbatim, reflowed and shuffled transcripts in 200 of 200
+trials each and withheld every short or mixed transcript. On 172 real
+handwriting photos, automatic transcription alone never named a wrong centre but
+also never named the right one, so handwritten leaks still require a reviewed
+transcript. All results are simulations; a match identifies a copy, not a
+person.
+\end{abstract}
+
+\begin{IEEEkeywords}
+document watermarking, traitor tracing, examination security, text
+watermarking, sequential hypothesis testing, handwriting recognition, SDG~4
+\end{IEEEkeywords}
+
+\section{Introduction}
+When an examination paper leaks, authorities typically cancel and re-run the
+examination. Honest candidates bear the cost, and the source is rarely found
+quickly. India has legislated specifically against unfair means in public
+examinations \cite{pea2024}, reflecting the scale of the problem and its
+relevance to Sustainable Development Goal~4 on quality education
+\cite{un2030}. Visible identifiers such as printed serial numbers or QR codes
+are easy to crop, and conventional digital watermarks do not survive a phone
+photograph of a printed page after a messaging application has resized and
+recompressed it.
+
+LeakTrace hides a centre's identity in the paper itself. The idea of shifting
+lines and words to mark documents is old \cite{brassil1995,low1995}; our
+contribution is a complete, statistically disciplined system built around
+it and extended to the two ways papers actually leak: photographs and
+transcripts. Specifically, we contribute:
+\begin{enumerate}
+\item a justification-preserving keyed spacing channel with a non-blind decoder
+whose false-match probability is computed exactly rather than estimated;
+\item a keyed wording channel that encodes centre bits in human-reviewed
+choices between equivalent phrasings, with automatic edit generation for
+English and Hindi;
+\item safeguards against over-attribution: channel fusion with a split error
+budget, abstention rules, a mixed-copy screen, and a re-render check
+against the archived issued page;
+\item an evaluation of more than 7,000 simulated trials, plus the first test of
+the transcript path on real human handwriting, reported with its negative
+result; and
+\item a free, locally executed application with role-based accounts, a
+hash-chained audit log and a desktop client.
+\end{enumerate}
+
+\section{Related Work}
+\emph{Document marking.} Brassil \textit{et al.} encoded identities by shifting
+text lines and words in printed documents and showed that line shifts survive
+photocopying \cite{brassil1995,low1995}. Huang and Yan modulated inter-word
+spacing with sine waves \cite{huang2001}. These schemes decode with
+correlation and a fixed threshold; we add an exact false-match bound, a
+justified-margin-preserving pairing, and evaluation on cropped, compressed
+camera images.
+
+\emph{Natural-language watermarking.} Atallah \textit{et al.} embedded bits
+through syntactic transformations \cite{atallah2001}, and Topkara \textit{et al.}
+through synonym substitution \cite{topkara2006}. Examination questions are
+unusually sensitive to rewording, so our wording channel uses a small set of
+conservative, deterministic edits and requires human approval of every version.
+
+\emph{Printer forensics and fingerprint codes.} Intrinsic printer signatures can
+identify a printer \cite{mikkilineni2005}, but every centre may use similar
+printers, and the signature is lost in a compressed photo. Collusion-secure codes
+\cite{boneh1998,tardos2008} guarantee tracing under coalitions with long codes;
+our codes are short (tens of bits per leaked fragment), so we instead detect and
+withhold mixtures.
+
+\emph{Handwriting recognition.} Leaked papers are sometimes copied by hand. We
+use PP-OCR detection \cite{du2020} with TrOCR recognition \cite{li2023} and
+evaluate on the GNHK in-the-wild handwriting dataset \cite{lee2021}.
+
+\section{Threat Model and Goals}
+An examining authority holds the unmarked master paper, a secret key $k$ and a
+list of $N$ centres. Each centre receives one marked copy. The adversary
+leaks material from one copy as (i) one or more phone photos, possibly cropped,
+rotated, blurred, compressed, forwarded, photocopied or screenshotted, or
+(ii) a transcript, typed or handwritten, possibly reformatted, reordered or
+partial. Several insiders may combine copies. Out of scope are leaks of the
+digital master before printing, identification of an individual, and an
+adversary who rewrites every question.
+
+The goals are: \emph{soundness}, i.e., an innocent centre is named with
+probability at most a server-fixed $\alpha$ (default $10^{-3}$);
+\emph{robustness} to the degradations above; \emph{abstention} rather than a
+guess when evidence is short, conflicting or mixed; and \emph{locality}: the
+paper never leaves the authority's machine.
+
+\section{Method}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=3.2mm and 3.0mm,
+  box/.style={draw, rounded corners=1.5pt, align=center, inner sep=2.2pt, minimum height=7.2mm, text width=14.2mm},
+  key/.style={box, fill=gray!12},
+  arr/.style={-{Stealth[length=1.6mm]}, semithick}]
+\node[box] (paper) {Question\\paper};
+\node[key, right=of paper] (key) {HMAC($k$,\\centre)};
+\node[box, right=of key] (emb) {Spacing\\+ wording\\embedding};
+\node[box, right=of emb] (pdf) {Image-only\\PDF per\\centre};
+\node[box, below=9mm of paper] (leak) {Leaked photo\\or transcript};
+\node[box, right=of leak] (ocr) {OCR /\\handwriting\\+ review};
+\node[box, right=of ocr] (dec) {Spacing\\score + word\\votes};
+\node[box, right=of dec] (safe) {Fusion and\\safeguards};
+\node[draw, dashed, rounded corners, fit=(paper)(pdf), inner sep=1.6mm, label={[font=\scriptsize]above:Prepare copies}] {};
+\node[draw, dashed, rounded corners, fit=(leak)(safe), inner sep=1.6mm, label={[font=\scriptsize]below:Trace a leak: centre with $p$-value, or abstain}] {};
+\draw[arr] (paper) -- (key); \draw[arr] (key) -- (emb); \draw[arr] (emb) -- (pdf);
+\draw[arr] (leak) -- (ocr); \draw[arr] (ocr) -- (dec); \draw[arr] (dec) -- (safe);
+\draw[arr, densely dotted] (emb.south) -- node[right, font=\tiny, align=left]{master, readings,\\issued archive} (dec.north);
+\end{tikzpicture}
+\caption{LeakTrace pipeline. The private master, wording readings and issued
+archive stay with the authority and are used for non-blind decoding.}
+\label{fig:pipeline}
+\end{figure}
+
+Fig.~\ref{fig:pipeline} summarises the pipeline. Centre bits are derived as
+$\mathrm{HMAC\text{-}SHA256}(k', \text{centre})$ \cite{rfc2104}, where $k'$ is
+the case key stretched with scrypt and a random per-case salt \cite{rfc7914}; the
+key itself is never stored.
+
+\subsection{Spacing Channel}
+The paper is typeset from structured text with every word in its own box.
+Gaps on each line are grouped in pairs $(g_{2i}, g_{2i+1})$, and the shared
+word moves by $s\,\delta$ with keyed sign $s\in\{\pm1\}$, widening one gap and
+narrowing the other. Line width, and hence justification, is unchanged.
+Consecutive lines are similarly paired and shifted vertically by $\pm\epsilon$.
+We use $\delta=\epsilon=0.30$\,pt and export 600\,dpi image-only PDFs so that
+no text coordinates can be read from the file. The English mock paper of
+three pages carries 930 marked gaps and 86 marked lines, about 508 independent
+bits, or roughly five per text line.
+
+The decoder is non-blind. OCR \cite{smith2007} is used only to locate words,
+which are matched to the master by sequence alignment; a homography is fitted
+with RANSAC \cite{fischler1981}; and each word's sub-pixel displacement against
+the master raster is measured by enhanced correlation coefficient alignment
+\cite{evangelidis2008} after removing a smooth residual trend. Each gap $j$
+yields a normalised offset $r_j$ with quality $q_j\in[0,1]$, and each centre $c$
+is scored as
+\begin{equation}
+T(c)=\frac{\sum_j q_j\, s_j(c)\, r_j}{\sum_j q_j}.
+\end{equation}
+For a centre whose copy was not photographed, its keyed signs are independent
+fair coins given the measurements, so $T(c)$ is a weighted sum of random signs.
+Its exact upper tail is computed by dynamic programming over the weights (with
+conservative rounding) and multiplied by $N$ (Bonferroni \cite{dunn1961}). A
+centre is named only if this family-wise $p<\alpha$ and enough positions were
+measured. Since a noise-free match over $B$ bits gives $z\approx\sqrt{B}$,
+accepting at $\alpha=10^{-3}$ over 200 centres needs $B\gtrsim19$ bits, i.e.,
+about four text lines. Several photos of one copy are pooled before scoring.
+
+\subsection{Wording Channel}
+Retyping destroys spacing, so a second channel encodes bits in wording. For
+each question, an offline rule engine proposes up to two independent edits,
+for example splitting two coordinated commands into two sentences, or
+``Explain'' $\rightarrow$ ``Give an explanation of''. Edits must preserve numbers,
+marks, operators, negations, conditions and content-term order, may change at
+most four words and one third of the question, and are dropped if the layout
+changes. Rules exist for English and Hindi. A teacher reviews every version
+against the marking scheme and may exclude any question. On the bundled mock
+papers this yields 33 English and 35 Hindi binary choices.
+
+At trace time, text is normalised and a choice is observed only if at least two
+distinct four-word shingles unique to one reading are present and fewer than two
+of the other; a choice showing both readings is erased, and repeated text
+counts once. For $m$ agreements among $n$ observed choices,
+\begin{equation}
+p=\min\Bigl(1,\; N\sum_{i=m}^{n}\binom{n}{i}2^{-n}\Bigr).
+\end{equation}
+A lead additionally needs a minimum number of choices (19 for 200 centres),
+at least two choices of each value, at least 90\% agreement, a margin of three
+votes over the runner-up, and no conflicting long section.
+
+\subsection{Fusion and Safeguards}
+In layered cases each channel receives $\alpha/2$, and the reported value is
+twice the smaller passing $p$. If the channels name different centres, the
+system abstains. A mixture screen tests whether a pair or triple of codes could
+jointly explain all observed choices; it runs only when the unrelated-code
+coverage bound $2\binom{N}{k}(1-2^{-k})^n$ is at most 0.05, and it can only veto,
+never name. A whole question must be explained by one candidate. Finally, a
+proposed lead triggers a re-rendering of the named centre's most populated page,
+which must match the archived issued page, so a chance match under a wrong key
+is blocked.
+
+\subsection{Handwritten Copies}
+For handwritten leaks, text lines are detected with a PP-OCRv5 detector
+\cite{du2020} and read by TrOCR \cite{li2023} in batches with key--value
+caching, or by a bundled lightweight recogniser when TrOCR is absent. Lines
+with low mean token probability are flagged. The operator must review the
+transcript, and only the reviewed text enters the wording channel; handwriting
+carries no printed spacing.
+
+\subsection{Implementation}
+LeakTrace is a FastAPI service with a React interface and an Electron desktop
+shell, all running on the authority's machine with free models and no external
+services. Preparers and investigators have separate roles; passwords are
+salted scrypt hashes; every action is written to a hash-chained audit log; and
+the threshold is fixed on the server. Papers can be imported from PDF, Word or
+photos into a draft that must be checked before copies are made. The test suite
+has 125 automated tests.
+
+\section{Experimental Setup}
+All papers are mock papers written for this project (English and Hindi, 40
+questions, three pages). Photos were generated by a simulator modelling a
+laser printer as bilevel dots, per-word placement jitter, paper warp and feed
+error, followed by perspective, rotation, blur, lighting, sensor noise, resizing,
+JPEG and a messaging step (long side $\le$1600\,px, quality 72). ``Low-quality''
+photos were 1000\,px wide with blur, noise and messaging compression. Unless
+stated, $N=200$ centres and $\alpha=10^{-3}$. Experiments used fixed seeds and a
+key different from the development key; intervals are Wilson 95\% intervals
+\cite{wilson1927}. Real handwriting came from the 172 test photos of GNHK
+\cite{lee2021}. No physical printing, real phone photos or human participants
+were used.
+
+\section{Results}
+
+\subsection{Spacing Channel}
+\emph{Full pages.} Across 20 photo and print conditions (16 trials each),
+including blur $\sigma=3$\,px, JPEG quality 20, 600\,px width, $8^\circ$
+rotation with strong perspective, messaging compression, 0.2\,pt print jitter
+and 1\,pt paper warp, 319 of 320 photos were attributed correctly (95\% CI
+98.3--99.9\%); the one miss (sensor noise $\sigma=15$) was rejected, not
+misattributed. Hindi matched English on full pages and 6-line crops (12/12 in each of
+seven conditions). Offsets as small as 0.05\,pt still decoded in simulation at
+150--1200\,dpi, so visibility rather than detectability limits $\delta$; at
+$\delta=0.30$\,pt the text-region SSIM \cite{wang2004} was 0.91 (English).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_partial.pdf}
+\caption{Partial leaks (30 and 24 trials per point, Wilson 95\% intervals).
+(a) A single crop needs about four readable lines; low-quality messaging
+photos need 8--12 because the text cannot be read. (b) Crops too small alone
+can be pooled: three 2-line crops identified the centre in 23 of 24 sets.}
+\label{fig:partial}
+\end{figure}
+
+\emph{Partial leaks.} Fig.~\ref{fig:partial}(a) shows accuracy against visible
+lines with everything outside the stated lines blanked. Phone-quality crops
+reached 24/30 at three lines and 30/30 from four lines, matching the
+information floor of Section~IV-A. Low-quality crops reached 16/30 at four
+lines and 30/30 at twelve; here OCR alignment, not the statistics, fails. On
+identical random windows, a header serial and a 2\,cm QR code were recovered in
+at most 29\% and 14\% of crops, against 79--100\% for the fingerprint from
+eight lines, because a single-location mark survives only if the crop includes
+it. Pooling small crops (Fig.~\ref{fig:partial}(b)) is effective for clear photos
+but cannot rescue unreadable ones.
+
+\begin{table}[t]
+\caption{Spacing channel under attacks (correct and accepted; no attack produced a wrong centre)}
+\label{tab:attacks}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lc@{\hskip 10pt}lc@{}}
+\toprule
+Attack & Result & Attack & Result\\
+\midrule
+Rescale to 20\% & 12/12 & Photocopied $3\times$ & 24/24\\
+JPEG quality 15 & 12/12 & Forwarded $8\times$ & 24/24\\
+Median filter, sharpen & 24/24 & Screenshot 720\,px & 24/24\\
+Rotation $15$--$45^\circ$ (skew step) & 60/60 & Motion blur 9\,px & 24/24\\
+Added jitter 0.4\,pt & 12/12 & Motion blur 15\,px & 4/24\\
+Added jitter 0.8\,pt & 1/12 & \quad with deblurring & 5/5\\
+Retyped text & 0/21 & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Attacks.} Table~\ref{tab:attacks} summarises photo-level attacks. Rescaling,
+heavy compression, filtering, photocopying, forwarding and screenshots did not
+prevent identification. Large motion blur did (4/24), and a cepstral blur
+estimate with tiled inverse filtering recovered 5/5 such photos in a small
+paired test. Adding random jitter larger than $\delta$ (0.8\,pt) or retyping
+removes the mark; in both cases the result is a rejection, not a wrong centre.
+In collusion trials the top-ranked centre was always a colluder (48/48) and no
+innocent centre was named; line-by-line attribution recovered all three
+sources of three-way line-mixed copies in 28/48 cases.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_calibration.pdf}
+\caption{False matches on innocent photos (unmarked pages and copies of
+unlisted centres), each judged against 25 lists of 200 centres. Labels give
+the number of false matches.}
+\label{fig:calibration}
+\end{figure}
+
+\emph{False matches.} We scored 4,000 innocent photos, i.e., unmarked pages and
+valid copies of centres not on the list. Judged against 25 independent lists
+of 200 centres (99,425 checks), the observed false-match rate stayed at or below
+the allowed rate at every level (Fig.~\ref{fig:calibration}): 78 false matches
+at $\alpha=10^{-3}$ (0.79 per thousand). With 5,000 centres, genuine full-page
+photos were still all attributed (120/120) and 6-line crops in 113/120 cases.
+
+\subsection{Wording Channel}
+Table~\ref{tab:wording} gives transcript trials over two seeds with 200
+centres. Formatting, case, punctuation, reflow and question order do not
+matter; a 24-question extract suffices, while a 10-question extract is withheld.
+Transcripts that splice two centres, all-original text and unissued codes
+were never attributed. On simulated photos of retyped (spacing-free) layered
+copies, the wording channel alone attributed 2/2 while spacing gave 0/2.
+
+\begin{table}[t]
+\caption{Wording channel on simulated transcripts (200 trials per row)}
+\label{tab:wording}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Transcript & Correct & Withheld & Wrong\\
+\midrule
+Verbatim & 200 & 0 & 0\\
+No punctuation, uppercase, reflowed & 200 & 0 & 0\\
+Questions shuffled & 200 & 0 & 0\\
+Random 24 of 40 questions & 200 & 0 & 0\\
+Three choices reversed & 199 & 1 & 0\\
+Random 10 of 40 questions & 0 & 200 & 0\\
+Half from each of two centres & -- & 200 & 0\\
+All-original wording & -- & 200 & 0\\
+Code outside the issued set & -- & 200 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Mixed copies.} On 50 fresh seeds per language with eight centres, intact
+transcripts were attributed 100/100, unissued patterns withheld 100/100, and
+alternating two copies triggered the mixture warning 100/100. Every-fourth-question
+substitution was flagged in 99/100 trials. Sparse mixing is hardest: with
+every tenth question taken from another copy, the dominant centre was still
+named alone in 38/100 trials. Requiring every readable question to be
+explained by one candidate reduced this to 10/100, and in all ten the
+substituted questions had identical wording, leaving no evidence of the swap.
+
+\subsection{Handwritten Transcripts}
+Computer handwriting fonts with rotation and compression traced 30/30 pages,
+which overstates real performance. Table~\ref{tab:hand} reports real
+handwriting. TrOCR recovered the most words but inserted fluent false text on
+17 of 172 pages. We also built quiz pages from real handwritten GNHK word crops
+(30 pages, three writer mixes, ten centres). Raw OCR traced none of them and
+named no wrong centre: the abstention rules held, but a reviewed transcript is
+required. A paper-guided reader that scores known question versions with
+TrOCR, instead of reading freely, recovered mid-sentence choices reliably (72
+correct, 0 wrong) but question-initial choices only at chance, so it traced 0/10
+pages while falsely tracing 0/10 unrelated real pages.
+
+\begin{table}[t]
+\caption{Handwriting readers on real GNHK photos}
+\label{tab:hand}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+& PP-OCRv5 & PP-OCRv5 & TrOCR\\
+& mobile & server & base\\
+\midrule
+Words recovered, 40 photos & 35.3\% & 42.7\% & 57.1\%\\
+Seconds per page & 0.6 & 16.6 & 6.4\\
+Words recovered, 172 photos & 40.9\% & -- & 58.8\%\\
+Mean character error, 172 photos & 38.4\% & -- & 44.1\%\\
+Pages with inserted text & 7 & -- & 17\\
+Quiz pages traced (raw OCR) & 0/30 & 0/30 & 0/30\\
+Quiz pages wrongly traced & 0 & 0 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{overlay_example.png}
+\caption{Investigation overlay on a simulated cropped, rotated and compressed
+photo. Green: measured shifts agreeing with the named centre (77); red:
+disagreeing (0); grey: words the key leaves unshifted.}
+\label{fig:overlay}
+\end{figure}
+
+\section{Discussion and Limitations}
+\emph{Simulation only.} Every accuracy figure comes from a simulator whose noise
+is largely independent per pixel and per word. Real toner spread, paper curl,
+lens distortion and hand shake are structured and may be worse; a print-and-photograph
+protocol is prepared but has not been run.
+
+\emph{Visibility.} Whether 0.30\,pt shifts go unnoticed by readers is
+unmeasured; a reader study is designed but not conducted. The marks are not
+secret: justified lines normally have equal gaps, so someone looking for
+uneven gaps can find and even them out. LeakTrace targets careless leaks, not
+a determined forger.
+
+\emph{Wording.} The edit rules are conservative but cannot certify equal
+difficulty; human review remains essential. Full rewrites, translations and very
+short extracts defeat both channels, and sparse substitutions with identical
+wording cannot be detected.
+
+\emph{Handwriting.} On real handwriting, automatic reading is not yet sufficient
+for attribution. The investigator must correct the transcript.
+
+\emph{Evidence and ethics.} A match identifies which printed copy leaked, not
+who leaked it. The interface always shows the chance-match probability and a
+``not proof'' notice; any lead must be corroborated. Only invented mock papers
+were used.
+
+\section{Conclusion}
+LeakTrace shows that a printed examination paper can carry a centre's identity
+in two complementary channels, one surviving photography and one surviving
+retyping, with decisions whose false-match rate is bounded exactly and
+calibrated in simulation. The system abstains rather than guess when evidence
+is short, mixed or conflicting. Future work is a blinded physical study with
+real printers, phones and unmarked controls; a human visibility study; wording
+choices placed mid-sentence, where handwriting is read reliably; faster
+paper-guided reading; and Hindi handwriting.
+
+\begin{thebibliography}{99}
+
+\bibitem{pea2024}
+Government of India, ``The Public Examinations (Prevention of Unfair Means)
+Act, 2024,'' Act No.~1 of 2024, Feb. 2024.
+
+\bibitem{un2030}
+United Nations General Assembly, ``Transforming our world: The 2030 Agenda for
+Sustainable Development,'' Resolution A/RES/70/1, Oct. 2015.
+
+\bibitem{brassil1995}
+J.~T. Brassil, S.~Low, N.~F. Maxemchuk, and L.~O'Gorman, ``Electronic marking
+and identification techniques to discourage document copying,'' \textit{IEEE
+J. Sel. Areas Commun.}, vol.~13, no.~8, pp.~1495--1504, Oct. 1995.
+
+\bibitem{low1995}
+S.~H. Low, N.~F. Maxemchuk, J.~T. Brassil, and L.~O'Gorman, ``Document marking
+and identification using both line and word shifting,'' in \textit{Proc. IEEE
+INFOCOM}, 1995, pp.~853--860.
+
+\bibitem{huang2001}
+D.~Huang and H.~Yan, ``Interword distance changes represented by sine waves for
+watermarking text images,'' \textit{IEEE Trans. Circuits Syst. Video
+Technol.}, vol.~11, no.~12, pp.~1237--1245, Dec. 2001.
+
+\bibitem{atallah2001}
+M.~J. Atallah \textit{et al.}, ``Natural language watermarking: Design,
+analysis, and a proof-of-concept implementation,'' in \textit{Proc. Inf.
+Hiding Workshop}, LNCS vol.~2137, 2001, pp.~185--200.
+
+\bibitem{topkara2006}
+U.~Topkara, M.~Topkara, and M.~J. Atallah, ``The hiding virtues of ambiguity:
+Quantifiably resilient watermarking of natural language text through synonym
+substitutions,'' in \textit{Proc. ACM Workshop Multimedia Security}, 2006,
+pp.~164--174.
+
+\bibitem{mikkilineni2005}
+A.~K. Mikkilineni \textit{et al.}, ``Printer identification based on graylevel
+co-occurrence features for security and forensic applications,'' in
+\textit{Proc. SPIE}, vol.~5681, 2005, pp.~430--440.
+
+\bibitem{boneh1998}
+D.~Boneh and J.~Shaw, ``Collusion-secure fingerprinting for digital data,''
+\textit{IEEE Trans. Inf. Theory}, vol.~44, no.~5, pp.~1897--1905, Sep. 1998.
+
+\bibitem{tardos2008}
+G.~Tardos, ``Optimal probabilistic fingerprint codes,'' \textit{J. ACM},
+vol.~55, no.~2, pp.~1--24, 2008.
+
+\bibitem{du2020}
+Y.~Du \textit{et al.}, ``PP-OCR: A practical ultra lightweight OCR system,''
+arXiv:2009.09941, 2020.
+
+\bibitem{li2023}
+M.~Li \textit{et al.}, ``TrOCR: Transformer-based optical character
+recognition with pre-trained models,'' in \textit{Proc. AAAI Conf. Artif.
+Intell.}, vol.~37, no.~11, 2023, pp.~13094--13102.
+
+\bibitem{lee2021}
+A.~W.~C. Lee, J.~Chung, and M.~Lee, ``GNHK: A dataset for English handwriting
+in the wild,'' in \textit{Proc. Int. Conf. Document Anal. Recognit. (ICDAR)},
+LNCS vol.~12824, 2021, pp.~399--412.
+
+\bibitem{rfc2104}
+H.~Krawczyk, M.~Bellare, and R.~Canetti, ``HMAC: Keyed-hashing for message
+authentication,'' IETF RFC~2104, Feb. 1997.
+
+\bibitem{rfc7914}
+C.~Percival and S.~Josefsson, ``The scrypt password-based key derivation
+function,'' IETF RFC~7914, Aug. 2016.
+
+\bibitem{smith2007}
+R.~Smith, ``An overview of the Tesseract OCR engine,'' in \textit{Proc. Int.
+Conf. Document Anal. Recognit. (ICDAR)}, 2007, pp.~629--633.
+
+\bibitem{fischler1981}
+M.~A. Fischler and R.~C. Bolles, ``Random sample consensus: A paradigm for
+model fitting with applications to image analysis and automated cartography,''
+\textit{Commun. ACM}, vol.~24, no.~6, pp.~381--395, Jun. 1981.
+
+\bibitem{evangelidis2008}
+G.~D. Evangelidis and E.~Z. Psarakis, ``Parametric image alignment using
+enhanced correlation coefficient maximization,'' \textit{IEEE Trans. Pattern
+Anal. Mach. Intell.}, vol.~30, no.~10, pp.~1858--1865, Oct. 2008.
+
+\bibitem{dunn1961}
+O.~J. Dunn, ``Multiple comparisons among means,'' \textit{J. Amer. Statist.
+Assoc.}, vol.~56, no.~293, pp.~52--64, 1961.
+
+\bibitem{wilson1927}
+E.~B. Wilson, ``Probable inference, the law of succession, and statistical
+inference,'' \textit{J. Amer. Statist. Assoc.}, vol.~22, no.~158,
+pp.~209--212, 1927.
+
+\bibitem{wang2004}
+Z.~Wang, A.~C. Bovik, H.~R. Sheikh, and E.~P. Simoncelli, ``Image quality
+assessment: From error visibility to structural similarity,'' \textit{IEEE
+Trans. Image Process.}, vol.~13, no.~4, pp.~600--612, Apr. 2004.
+
+\end{thebibliography}
+
+\end{document}

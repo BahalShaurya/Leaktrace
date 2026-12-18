@@ -311,3 +311,150 @@ still exceed the budget on a giant page: pages with an invalid size, or that
 would need under 100 dpi to fit 12 MP (over ~34 x 34 inches), are now
 refused. Tests cover a UTF-16 hidden DTD, a 30-inch page within budget, a
 200-inch page refused and the line cap. test_paper_import + test_security: 47 passed.
+
+## 17 December 2026 · E16 full rerun on TrOCR (Claude)
+
+E16 full rerun on TrOCR (all 172 GNHK test photos; outputs/e16, old reader in
+outputs/e16_mobile):
+
+| | Old PP-OCRv5 mobile | TrOCR |
+| --- | --- | --- |
+| Words recovered (page) | 40.9% | 58.8% |
+| Single words exact (first 16 per page) | 38.0% | 45.4% |
+| Character error, mean / median | 38.4% / 30.4% | 44.1% / 32.6% |
+| Pages with inserted text (CER > 100%) | 7 | 17 |
+| Collage quiz pages traced | 0/30, 0 wrong | 0/30, 0 wrong |
+
+TrOCR gets more words right on 137 of 172 pages (fewer on 31). Its
+character error is higher because when it is wrong it writes fluent wrong
+words, and on 17 pages it invented extra lines. For LeakTrace, which matches
+whole phrases, words right matters most, so TrOCR stays the default when
+installed; reviewers must delete invented lines (they are usually flagged
+uncertain). The single-word metric uses the first 16 words of each page
+because TrOCR on every crop costs ~100 s a page.
+
+## 18 December 2026 · Handwriting tracing experiments, E18 (Claude)
+
+Goal: make raw handwriting readings trace without retyping. Two ideas tried.
+
+1. Snapping misread words to the nearest word on the paper (difflib, with a
+   margin between the two closest words). Removed: on the 30 E16 collage
+   pages it raised readable wording choices from 12 to 14 in total. TrOCR
+   does not misspell, it writes fluent wrong words ("two sources of chief
+   officers"), so nothing is close enough to snap. Before removing it, E9,
+   E11, E13 and E14 gave identical results with it on and off, and pytest
+   passed 124.
+
+2. Paper-guided reading (eval/e18_guided.py, experiment only, NOT in the
+   app). Each detected line is free-read, the closest question spans are
+   shortlisted, and TrOCR scores log P(span | line image) for every version
+   of those spans (teacher forcing, case-blind: "name" and "Name" both
+   scored, best kept). A version counts only if it beats the other versions
+   of the same span by a margin. The text then goes through the unchanged
+   classroom tracer. 10 collage quiz pages + 10 real GNHK pages that are not
+   the quiz (outputs/e18):
+
+   | Margin (nats) | give/state choice right / wrong | first-word choice right / wrong | Quiz traced | Non-quiz falsely traced |
+   | --- | --- | --- | --- | --- |
+   | 1 | 74 / 2 | 4 / 8 | 0/10 | 0/10 |
+   | 4 | 72 / 0 | 4 / 5 | 0/10 | 0/10 |
+   | 4, span widened a word | 75 / 1 | 8 / 21 | 0/10 | 0/10 |
+
+   Free reading gave 0 to 2 choices a page; guided reading gives about 8 to
+   9, and the mid-sentence give/state choice is essentially always right.
+   The first-word choice (Name/List) is at chance or worse, even scored
+   case-blind and with the span widened, though the word is inside the line
+   crop. Summed scores also favour the span without the first word. Half
+   the classroom exercise's 20 choices are first words, so no page reaches
+   the tracer's threshold. Nothing false was traced.
+
+   Cost: 5 to 10 minutes a page on this laptop (every candidate re-runs the
+   decoder's image attention). Too slow for the app as written.
+   Needs merges.txt from the pinned TrOCR revision (not fetched by
+   get_handwriting_model.py; sha256 1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5),
+   kept in ../datasets/candidates/trocr_merges.
+   Run: `PYTHONPATH=. .venv/Scripts/python.exe -X utf8 eval/e18_guided.py <gnhk> <merges.txt> quiz|gnhk [pages]`,
+   then `... summary`.
+
+Other changes: decode/handwriting.py row_crop() factored out of transcribe()
+(same behaviour); E16 Part B rows now store the transcript (text field) so
+tracing rules can be retried offline.
+
+Open decision for the owner: move the classroom exercise's wording choices
+off the first word (mid-sentence choices read reliably), rerun E18, and only
+then wire guided reading into the app and make it fast.
+
+## 18 December 2026 · Teacher demo tab removed (Claude)
+
+- Owner request: remove the Teacher demo tab from the application.
+- Removed web/src/Classroom.jsx, the TABS entry and import in App.jsx, the
+  first-account hint's mention of it, and the .classroom/.quiz CSS rules.
+- scripts/smoke_web.py: teacher section and the now-unused handwritten()
+  helper and imports removed. desktop/main.cjs --self-test clicks Past
+  results instead of drawing a quiz.
+- Kept: common/classroom.py, api/classroom.py (/api/classroom/*), and
+  tests/test_classroom.py; the E15–E18 handwriting experiments use them.
+- Checks: `npm run build` in web OK; smoke_web.py passed against
+  scripts.smoke_server; desktop rebuilt with the installed Electron runtime
+  and --self-test passed.
+- On hold by the owner: moving the wording choices off the first word.
+
+## 18 December 2026 · Codex E19 handwriting verification
+
+Read Claude's revised HANDOFF.md at 0f6f34a and preserved the local edits.
+Used the installed checksum-verified TrOCR and compared it with PP-OCRv5.
+Added eval/e19_handwriting_check.py and eval/e19_case.py. Reproduction
+commands, timing and caveats are in [HANDWRITING_TEST.md](HANDWRITING_TEST.md).
+
+The regular WSL API returned West for an uncorrected four-page synthetic
+exam, 31 of 33 wording choices readable and all 31 agreeing. The exact
+reference recovered 33. Paired font simulations traced 20/20 with TrOCR
+and 17/20 with mobile. Both withheld all four controls. Two saved E16
+composite pages yielded no readable choices when re-run. Re-scored all
+30 archived TrOCR collage transcripts and checked the 172-page GNHK
+summaries. No fresh human trials or changes to scoring, app or layout.
+Leave E18 and placement of choices on hold. No commit, push or PR.
+
+## 18 December 2026 · E20 paper-guided OCR
+
+Continuing from E19 on upgrade/handwriting-followups. The owner asked for
+recognition guided by the original exam without erasing grammar marks.
+Compare all approved readings equally, protect explicit wording evidence,
+keep the raw reading available, and test against controls and fresh mock
+collages. Keep centre keys and scoring out of recognition. Leave the
+Teacher tab removed, and preserve existing scoring rules and concurrent
+edits outside the OCR work.
+
+Implemented paired row reads in decode/handwriting.py and conservative
+reference alignment in decode/guided.py. The API verifies archive access
+before constructing the guide. Investigate and Handwriting show the
+original OCR and proposed changes with a review gate, retry and restore.
+The browser sends only reviewed text to the existing decoder.
+No weights, wording generation, scoring, or centre assignments changed.
+E18 and the position of the first-word choices remain on hold.
+
+[Reproduction and measurements](PAPER_GUIDED_OCR.md) cover the regular
+case (eval/e19_case.py --guided) and synthetic quiz and collage pairs
+(eval/e20_guided.py). The regular case retained 31 correct choices out
+of 33 and traced West. Mobile improved from 17/20 to 20/20 on simulated
+quiz pages, with TrOCR at 20/20. Neither reader named a centre on the
+four controls. Ten harder synthetic collages remained inconclusive even
+after word error declined from 66.18% to 53.66%. Next, test short word
+regions on fresh mock collages without guessing instructions.
+
+Built web/dist. The full browser smoke test traced West through the
+handwriting form with 30/32 readable choices on a separate opt-out case.
+scripts/smoke_guided.py used a fixed response to check review, editing,
+switching modes and restoring OCR. Both passed. Stopped the disposable
+server. Full pytest passed 129 tests in 336.91 seconds. The follow-up
+five-test guide run included one test added after full-suite collection.
+The existing desktop passed its isolated self-test with the rebuilt web app.
+No repackaging. The concurrent paper/ work at 4935a32 and local paper
+outputs were left alone.
+
+## 18 December 2026 · GitHub handoff
+
+The owner requested a push after testing. E19 and E20 share one commit
+on upgrade/handwriting-followups for existing pull request #2. The commit
+excludes local paper exports, datasets, OCR outputs and model weights.
+Merge remains a separate decision.

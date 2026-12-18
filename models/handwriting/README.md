@@ -15,5 +15,6 @@ e301d1c4. Fetch it once with `python scripts/get_handwriting_model.py`; it
 lands in `trocr/` here (2.2 GB, not in git) and is checksum-verified. When
 present it reads every detected line; the PP-OCRv5 detector still finds the
 lines. The int8 export of the same model invents text on real photos and is
-not supported. On real GNHK handwriting (E17) TrOCR recovered 57% of words
-against 35% for the bundled mobile reader.
+not supported. On all 172 real GNHK handwriting photos (E16) TrOCR recovered
+59% of words against 41% for the bundled mobile reader, but invented extra
+text on 17 pages (7 for the mobile reader).
