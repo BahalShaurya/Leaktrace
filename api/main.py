@@ -13,6 +13,7 @@ from PIL import Image
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from common.config import DEFAULT_ALPHA
 from common.keys import SignBank, word_offsets, derive_key
 from embed.typeset import render, rasterise, to_image_pdf, FONTS
@@ -28,6 +29,9 @@ from embed.layered import check_layout
 
 app = FastAPI(title="LeakTrace", description="Exam-paper leak attribution. " + NOTICE, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(classroom.router)
+# Refuse other Host names so a web page cannot reach this local service through DNS rebinding
+# (it matters more now that fresh installs have a known admin / 1234). Add a real host name here when deploying.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=os.environ.get("LEAKTRACE_HOSTS", "localhost,127.0.0.1,[::1],testserver").split(","))
 DATA = os.environ.get("LEAKTRACE_DATA", "outputs/cases")
 os.makedirs(DATA, exist_ok=True)
 ALPHA = float(os.environ.get("LEAKTRACE_ALPHA", DEFAULT_ALPHA))      # fixed by the operator, never by the person investigating

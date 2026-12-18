@@ -81,6 +81,10 @@ def test_default_admin_only_when_there_are_no_accounts(monkeypatch, tmp_path):
     assert auth.ensure_default_admin() and not auth.ensure_default_admin()
     assert auth.login("admin", "1234")[1]["roles"] == list(auth.ROLES)
 
+def test_rebound_host_names_are_refused():
+    assert client().get("/api/health", headers={"Host": "evil.example"}).status_code == 400
+    assert client().get("/api/health", headers={"Host": "127.0.0.1:8000"}).status_code != 400
+
 # ---- inputs -----------------------------------------------------------------------------------------
 @pytest.mark.parametrize("bad", ["../evil", "a/b", "a\\b", "C:evil", "..", "x.", "CON", "nul.txt", "A" * 65, "A1\na1", "", "=cmd", "x\x00y"])
 def test_bad_centre_ids_are_refused(bad): assert prepare(client("prep"), centres=bad).status_code == 400
