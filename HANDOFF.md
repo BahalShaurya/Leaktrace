@@ -1,6 +1,18 @@
 # LeakTrace handoff | Start here, Claude or Codex
 
-## Teacher demo tab removed · 18 December 2026 · not committed
+## Branch status · 18 December 2026
+
+CURRENT BRANCH: upgrade/handwriting-followups, cut from GitHub main 42391c1
+(the teammate's merge of the layered/classroom work). It carries only what
+main lacked: the E16 TrOCR rerun, the demo-guide fix, E18 and the Teacher
+demo tab removal. Old pull request #1 (upgrade/secure-layered-pr) is closed;
+do not continue on upgrade/secure-layered or upgrade/secure-layered-pr.
+Not carried over (main kept the teammate's versions; owner to decide): the
+advice guard for text-only/ambiguous wording cases, the strength ->
+gap_evidence rename, sharpness measured on the unrestored photo, and the
+"Under the unrelated-copy model" match wording in Result.jsx.
+
+## Teacher demo tab removed · 18 December 2026
 
 Owner asked to remove the Teacher demo tab. Removed web/src/Classroom.jsx,
 its TABS entry in App.jsx and the .classroom/.quiz CSS; scripts/smoke_web.py
@@ -15,10 +27,8 @@ choices off the first word (E18 follow-up); nothing was changed for it.
 
 ## TrOCR, paper import and classroom upgrade · 17 December 2026 · pushed
 
-At the owner's request this work is committed on branch
-upgrade/secure-layered and pushed to GitHub (origin, same branch name).
-It is NOT merged into main. GitHub main has moved on to 8234873 since this
-branch left c41bc1a, so a merge or pull request needs a conflict review.
+This work is now in GitHub main (42391c1). Historical notes follow; the branch
+upgrade/secure-layered is obsolete.
 Checks before the commit: pytest 109 passed, scripts/smoke_web.py passed
 with TrOCR installed, desktop --self-test passed.
 
@@ -127,7 +137,7 @@ server and the desktop `--self-test` after any UI change.
 
 ## Ready-to-paste prompt
 
-> Continue LeakTrace in D:\gpt doing stuff\Leaktrace on upgrade/secure-layered.
+> Continue LeakTrace in D:\gpt doing stuff\Leaktrace on upgrade/handwriting-followups.
 > Read HANDOFF.md, docs/DEMO_GUIDE.md, docs/CLASSROOM.md and the last section
 > of docs/WORKLOG.md. The classroom and desktop upgrade is finished but
 > uncommitted. Preserve it. Use synthetic mock data only. Do not push.
@@ -143,7 +153,7 @@ unless explicitly instructed otherwise. The final runs passed all 103 unique tes
 Chromium workflow. The final section of [WORKLOG.md](docs/WORKLOG.md)
 records verification.
 
-Start in D:\gpt doing stuff\Leaktrace on upgrade/secure-layered. Run git status
+Start in D:\gpt doing stuff\Leaktrace on upgrade/handwriting-followups. Run git status
 and git log -3 --oneline before editing. The integration is based on GitHub
 main c41bc1a. Both remote branches pointed at that commit when fetched.
 The earlier local grammar work is preserved at 27aacf1 on the separate branch
