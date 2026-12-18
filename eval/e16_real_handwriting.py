@@ -169,7 +169,8 @@ def part_b(folder, font, out, seeds=3, sample_dir=None):
             result = trace(got)
             row = dict(seed=seed, expected=centre, centre=result["centre"], observed=result["observed"],
                        available=result["available"], font_words=faked,
-                       wer=round(edits(norm(got).split(), truth.split()) / len(truth.split()), 3), reason=result["reason"])
+                       wer=round(edits(norm(got).split(), truth.split()) / len(truth.split()), 3), reason=result["reason"],
+                       text=got)
             rows.append(row)
             print(json.dumps(row), file=out, flush=True)
     return dict(pages=len(rows), correct=sum(r["centre"] == r["expected"] for r in rows),
