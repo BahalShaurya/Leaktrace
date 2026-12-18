@@ -54,7 +54,7 @@ async function open(port, token) {
   if (!test) return win.show()
   const denied = await fetch(origin + '/api/health')
   if (denied.status !== 403) throw Error('Desktop server answered without the private header')
-  // Drive the real screens: first-account form, Past results tab, repeat setup refused, sign out.
+  // Drive the real screens: default admin sign-in, Past results tab, repeat setup refused, sign out.
   const result = await win.webContents.executeJavaScript('(' + (async function () {
     const until = async (find, ms = 30000) => {
       for (let t = 0; t < ms; t += 100) { const x = find(); if (x) return x; await new Promise(r => setTimeout(r, 100)) }
@@ -67,13 +67,9 @@ async function open(port, token) {
       el.dispatchEvent(new Event('input', { bubbles: true }))
     }
     try {
-      await until(() => document.querySelector('#su'))
-      type('#su', 'demo'); type('#sp', 'short'); type('#sa', 'short')
-      await new Promise(r => setTimeout(r, 100))
-      if (!button('Create account').disabled) return 'short password accepted'
-      type('#sp', 'temporary-test-account'); type('#sa', 'temporary-test-account')
-      await until(() => !button('Create account').disabled)
-      button('Create account').click()
+      await until(() => document.querySelector('#u') && !document.querySelector('#su'))
+      type('#u', 'admin'); type('#p', '1234')
+      button('Sign in').click()
       ;(await until(() => button('Past results'))).click()
       await until(() => [...document.querySelectorAll('h1')].some(h => h.textContent === 'Past results'))
       const again = await fetch('/api/desktop/setup', { method: 'POST', body: new URLSearchParams({ user: 'other', password: 'another-test-account' }) })
@@ -84,7 +80,7 @@ async function open(port, token) {
     } catch (e) { return e.message }
   }).toString() + ')()')
   if (result !== 'ok') throw Error('Desktop self-test failed: ' + result)
-  console.log('LeakTrace desktop passed server isolation, first-account screen, password rule, cookie, Past results tab, repeat-setup block and sign out.')
+  console.log('LeakTrace desktop passed server isolation, default admin sign-in, cookie, Past results tab, repeat-setup block and sign out.')
   close()
 }
 

@@ -41,7 +41,8 @@ cloud upload is used. All papers are mock papers we wrote.
 11. **Teacher demo (removed 18 December).** The tab that drew one of ten
     quizzes at random is no longer in the app.
 12. **Desktop window (new).** `start-desktop.bat` opens LeakTrace as its own
-    Windows app. The first launch shows a "Create the first account" form.
+    Windows app. On a fresh install sign in as **admin / 1234** (created
+    automatically when no account exists; both roles).
     The engine runs privately and stops when the window closes. The browser
     version (`start-leaktrace.bat`) still works with the same accounts.
 
@@ -81,5 +82,5 @@ and open http://localhost:8000). Sign in.
 
 The automated browser test (`scripts/smoke_web.py`) signs in, makes marked
 copies, traces a photo, a short text, a three-page handwritten-mode copy
-(West, 32 of 32 choices), and checks a PDF paper draft. The desktop self-test fills in the
-first-account form, opens Past results, blocks a second setup and signs out. See [CLASSROOM.md](CLASSROOM.md).
+(West, 32 of 32 choices), and checks a PDF paper draft. The desktop self-test signs in as
+the default admin, opens Past results, blocks a second setup and signs out. See [CLASSROOM.md](CLASSROOM.md).

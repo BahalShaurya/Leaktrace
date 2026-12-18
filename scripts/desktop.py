@@ -14,6 +14,7 @@ from fastapi import FastAPI, Form, HTTPException, Request, Response
 
 def desktop(token):
     from api import auth, main
+    auth.ensure_default_admin()
     shell = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     lock = threading.Lock()
 
