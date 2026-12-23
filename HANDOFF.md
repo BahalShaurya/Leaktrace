@@ -1,6 +1,6 @@
 # LeakTrace handoff | Start here, Claude or Codex
 
-Last updated 18 December 2026 by Codex after Claude’s handoff. History lives in
+Last updated 23 December 2026 by Claude. History lives in
 [docs/WORKLOG.md](docs/WORKLOG.md); this file is only the current state.
 
 ## Latest work · Paper-guided handwriting
@@ -10,6 +10,13 @@ handwriting workflow now uses the selected exam's shared wording, shows
 each suggested change and requires review of changed transcripts.
 In Trace a leak enter the key before uploading. The guide sees neither
 the key nor a centre assignment. Existing attribution rules are untouched.
+
+See the [handwriting and UI roadmap](docs/HANDWRITING_ROADMAP.md) for
+the follow-up diagnosis at 2677723. The 80–90% target is proposed.
+No recognition or interface changes were made during this review.
+The roadmap also saves all six proposed phases, clearer fragment labels
+and the [rewrite test](docs/HANDWRITING_ROADMAP.md#when-someone-rewrites-a-leaked-paper).
+Keep exam similarity separate from centre attribution and exam validity.
 
 ## Where things stand
 
@@ -28,6 +35,42 @@ the key nor a centre assignment. Existing attribution rules are untouched.
 - **E20 checks (18 Dec)** · Full pytest run passed 129 tests. A fifth
   guide test was added after collection and all five passed separately.
   Web build, both browser smoke tests and desktop `--self-test` passed.
+- **Pushed after E20 (Claude, 18 Dec):** `e791d37` default admin / 1234
+  when no account exists; `2677723` localhost-only Host names (DNS
+  rebinding guard); `34570b0` env.sh honours `LEAKTRACE_VENV` from the
+  local environment file (fast start-up, see below). Full pytest then:
+  132 passed. The IEEE paper is in `paper/` (`main.tex`, figures,
+  `LeakTrace_IEEE_paper_final.pdf`, A4, 5 pages, six authors incl. mentors
+  K. Gajalakshmi and Ramaa A). `paper/main.pdf`, the old
+  `LeakTrace_IEEE_paper.pdf` and the Overleaf zip are local duplicates.
+- **Rewritten copies (Claude, 22 Dec; owner approved shuffling):** see
+  [docs/REWRITTEN_COPIES.md](docs/REWRITTEN_COPIES.md). `common/rewrite.py` matches rewritten questions,
+  `common/order.py` is the question-order mark, `api/layers.py` `ordered()` traces shuffled cases, and
+  `meta["order"]` holds the sections. Prepare copies shuffles by default; the API default is off. Importer,
+  .txt and JSON papers keep Part A / Part B. This also fixed Part A questions landing in the instructions.
+  Handwriting: `read_oriented(mode="unclear")` re-reads unclear lines with TrOCR, `blurred()` warns about
+  focus. Theme switch in the header. The IEEE paper does not describe question order yet.
+- **Quick fixes (Claude, 22 Dec):**
+  - IEEE paper corrected: the wording rule is full agreement, not 90%
+    (Table II: three choices reversed is 0/200 correct on current code);
+    handwriting tracing was on 30 rebuilt pages, not 172 photos; sparse
+    mixtures can go unnoticed (10/100). All 21 references checked. PDF rebuilt.
+  - Table-paper import (`common/paper_import.py`): cleans photos, reads
+    ruled question tables row by row with marks, continues over pages and
+    tolerates misread headings. A POME CIE-1 phone photo went from 57% to
+    98.7% of words, 10/10 questions.
+  - `/api/decode` checks the key whenever no centre is named and says "Key
+    check failed" (`issued_mismatch`), instead of "Not enough evidence".
+  - Prepare copies starts on Spacing + automatic wording. The API default is
+    still spacing only. README covers admin / 1234 and these changes.
+  - Checks: 140 tests, both browser smoke tests, desktop --self-test;
+    `desktop/dist` rebuilt.
+- **By Codex (18 Dec):** quick and thorough reading,
+  automatic page rotation, a stop button and Analyse hints. Tests pass, but it
+  has no worklog entry. Files: api/main.py, decode/handwriting.py, eval/e19_case.py,
+  web/src/FilePick.jsx, Handwriting.jsx, Investigate.jsx, styles.css,
+  tests/test_handwriting_speed.py, scripts/smoke_guided.py, docs/WORKLOG.md
+  and docs/HANDWRITING_ROADMAP.md.
 
 ## Owner's standing rules
 
@@ -75,14 +118,44 @@ Its backend (`common/classroom.py`, `api/classroom.py`, `/api/classroom/*`,
 ## Machine setup and running
 
 Windows 11 + WSL Ubuntu-24.04. The engine (typesetting, OCR) runs in WSL;
-`scripts/env.sh` selects the extracted libraries in `.venv/linux`.
+`scripts/env.sh` selects the extracted libraries through the ignored
+local file `.venv/leaktrace.sh`.
+
+**Start-up speed (fixed 18 Dec, this machine only).** Loading Python from
+`.venv/linux` on the D: drive goes through WSL's slow /mnt/d bridge:
+`import fastapi` alone took 38 s and a launch took ~5 min, so the desktop
+window hit its 180 s limit ("Startup timed out"). The 836 MB environment
+was copied once to WSL's own disk, `~/.leaktrace-linux` (i.e.
+/root/.leaktrace-linux), and `.venv/leaktrace.sh` now uses it
+(`root="$HOME/.leaktrace-linux"`, falling back to `.venv/linux` if the
+copy is missing; it exports `LEAKTRACE_VENV`). A full desktop launch with
+sign-in now takes ~45 s. To recreate the copy:
+`cp -a "/mnt/d/gpt doing stuff/Leaktrace/.venv/linux" ~/.leaktrace-linux`
+(about 12 minutes). If packages are added to `.venv/linux`, recopy or
+install them into the copy too. Remaining ~13 s is WeasyPrint looking up
+libraries (`weasyprint/text/ffi.py` `_dlopen`): misses fall back to
+`ctypes.util.find_library`, which runs gcc (~0.5 s per name), and
+harfbuzz-subset / harfbuzz-vector do not exist here. Shortcut symlinks
+(`libgobject-2.0-0`, `libpango-1.0-0`, `libpangoft2-1.0-0`, ...) were added
+in `~/.leaktrace-linux/usr/lib/x86_64-linux-gnu` so most first tries hit.
+Not done: trimming that last 13 s.
 
 - Browser app: double-click `start-leaktrace.bat`, open http://localhost:8000.
-- Desktop window: double-click `start-desktop.bat` (first launch shows a
-  "Create the first account" form).
+- Desktop window: double-click `start-desktop.bat`.
+- Default account: with no accounts at all, `scripts/start.sh` and the
+  desktop wrapper create **admin / 1234** (both roles) via
+  `auth.ensure_default_admin()` (`python -m api.auth default`). Owner's
+  choice for demos; weak on purpose, localhost only. It is never added when
+  any account exists (this machine already has `abijith`; the owner also
+  added admin / 1234 to it on 18 Dec). api/main.py only answers Host
+  localhost / 127.0.0.1 / [::1] (TrustedHostMiddleware, against DNS
+  rebinding with the known password); set LEAKTRACE_HOSTS to deploy elsewhere.
 - Stronger handwriting reader (optional, 2.2 GB, MIT, checksum-pinned):
   `python scripts/get_handwriting_model.py` → `models/handwriting/trocr/`.
   Without it the bundled PP-OCRv5 mobile reader is used.
+- Best-quality reader (optional, 3.4 GB, checksum-pinned): `bash scripts/env.sh python scripts/get_handwriting_model.py best`.
+  On this laptop both readers load from WSL's `~/.leaktrace-models/`, not from D: (too slow from Linux).
+- Browser tests: set `SMOKE_PORT` for both the server and the test when 8127 is taken.
 
 ```powershell
 npm.cmd run build --prefix web
@@ -102,7 +175,9 @@ Stop the smoke server afterwards (`wsl -d Ubuntu-24.04 -- pkill -f scripts.smoke
 Its demo credentials are for disposable test data only.
 
 Desktop build and self-test (`npm run build --prefix desktop` needs
-`npm install --prefix desktop` first; this uses the already-installed runtime):
+`npm install --prefix desktop` first; this uses the already-installed runtime).
+Close LeakTrace before rebuilding. To test from source instead:
+`..\Studio\node_modules\electron\dist\electron.exe desktop --self-test`.
 
 ```powershell
 node desktop/package.cjs ../Studio/node_modules/electron/dist
@@ -172,7 +247,29 @@ Releases in `../output/` (`LeakTrace-classroom-desktop.zip`,
 
 ## Open decisions and next steps
 
+**Do not run AI models on this laptop's graphics card without asking the owner.**
+On 22 Dec 2026 a `qwen3-vl:8b` test in Ollama hit a CUDA error seconds after loading and
+the whole laptop shut off. No page was scored and the cause is not proven.
+
+**Handwriting target of 90% of words right: met on public photos, and in the app** as "Best-quality read"
+(`decode/vision.py`, Qwen3.5 4B, processor only, 1 to 2 minutes a page, 8 GB of free memory). 93.5% on 19 real
+photos; 10/10 E20 quiz collages traced, 0 wrong. Not shown: a full exam copied by one real person. It can swap
+plausible words, so keep the review step. Details: end of the [work log](docs/WORKLOG.md).
+
+**IEEE paper, postponed by the owner on 22 Dec 2026 (wait for their go-ahead)** · Add question
+order as the third mark, and rewritten-question matching, to `paper/main.tex`.
+Sources: `docs/REWRITTEN_COPIES.md`, E21 and E23. State the limits: 10 questions
+in 5 + 5 parts allow 7 centres, or 4 with automatic wording on; rearranging
+removes the mark; the rewrites were written by one author. Then rebuild the PDFs.
+
+**Next** · Photo beside each uncertain handwritten line, then option order for
+multiple-choice questions. Status of every idea: top of the
+[roadmap](docs/HANDWRITING_ROADMAP.md).
+
 1. **Merge pull request #2** (owner or teammate).
+   **Short papers get almost no wording marks:** the 10-question POME paper
+   yields 1 automatic choice where 3 centres need 13, so only spacing
+   and question order protect it (question order was added on 22 Dec).
 2. **Four code details main kept from the teammate's merge** (listed in
    #2; owner and teammate to decide whether to restore ours):
    advice skipped for text-only/ambiguous wording results (main can show

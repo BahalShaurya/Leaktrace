@@ -156,3 +156,11 @@ def test_wrong_key_with_chance_lead_is_redacted(tmp_path, monkeypatch):
     result = response.json()
     assert result["result"]["issued_mismatch"] and not result["result"]["accept"]
     assert not result["photos"][0]["accept"] and "MockEast" not in response.text
+
+    # Weak evidence: a wrong key is reported as such, and the right key keeps the ordinary answer.
+    none = dict(accept=False, best_centre="MockEast", ranking=[], p_best=.9)
+    monkeypatch.setattr(main.Decoder, "decode_many", lambda *a, **k: (none.copy(), [none.copy()]))
+    for key, mismatch in (("unrelated-key-for-demo", True), ("issued-key-for-demo", False)):
+        r = client.post("/api/decode", files={"photo": ("sample.png", png)}, data=dict(case_id=case, key=key))
+        assert r.is_success and bool(r.json()["result"]["issued_mismatch"]) is mismatch, key
+        assert not r.json()["result"]["accept"] and "MockEast" not in r.text

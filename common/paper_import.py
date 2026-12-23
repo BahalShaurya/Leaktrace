@@ -4,6 +4,7 @@ The result is a draft: the preparer checks and edits it before any copies are ma
 Computer-made PDFs and Word files give exact text. Scans and photos go through
 Tesseract OCR and may contain reading errors.
 """
+import difflib
 import io
 import math
 import re
@@ -12,6 +13,8 @@ from xml.etree import ElementTree
 
 import cv2
 import numpy as np
+
+from common.order import HEADING as SECTION
 
 MAX_PAGES = 30          # pages read from one PDF
 MAX_OCR_PAGES = 20      # scanned pages sent through OCR
@@ -26,16 +29,133 @@ DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 LABELLED = re.compile(r"^\s*(?:Q(?:uestion)?|Ques|प्रश्न)\s*[.:]?\s*([0-9०-९]{1,3})\s*[.):\-–]?\s*(.*)$", re.I)
 BARE = re.compile(r"^\s*\(?([0-9०-९]{1,3})\s*[.)]\s+(.*)$")
 PAGE_NUMBER = re.compile(r"^\s*(?:page\s*)?\d{1,3}\s*(?:/|of)\s*\d{1,3}\s*$|^\s*-?\s*\d{1,3}\s*-?\s*$", re.I)
-HEADING = re.compile(r"^\s*(?:general\s+)?instructions?\s*:?\s*$|^\s*(?:सामान्य\s+)?निर्देश\s*:?\s*$", re.I)
+HEADING = re.compile(r"^\s*(?:(?:general\s+)?instructions?|notes?)\s*:?\s*$|^\s*(?:सामान्य\s+)?निर्देश\s*:?\s*$", re.I)
 
 
-def ocr(image, lang):
+def tesseract(image, lang, psm, extra=""):
     import pytesseract
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+    image = cv2.copyMakeBorder(image, 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255)  # Tesseract reads cut-out cells better with a margin
     try:
-        return pytesseract.image_to_string(gray, lang="hin+eng" if lang == "hi" else "eng", timeout=OCR_SECONDS).splitlines()
+        return pytesseract.image_to_string(image, lang="hin+eng" if lang == "hi" else "eng",
+                                           config=f"--psm {psm} {extra}", timeout=OCR_SECONDS)
     except RuntimeError as exc:  # pytesseract reports its timeout this way
         raise ValueError("Reading this page took too long. Use a smaller, clearer scan.") from exc
+
+
+def centres(mask):
+    """Indices of a boolean profile -> centre of each run of neighbouring indices."""
+    idx = np.flatnonzero(mask)
+    return [int(g.mean()) for g in np.split(idx, np.flatnonzero(np.diff(idx) > 3) + 1)] if idx.size else []
+
+
+def prepare(gray):
+    """Phone photos and scans -> upright ink mask (white on black) plus its horizontal and vertical rules."""
+    h, w = gray.shape
+    if w < 2000:  # small photos: Tesseract wants text about 30 px tall
+        f = min(2200 / w, (MAX_PAGE_PIXELS / (h * w)) ** .5)
+        gray = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
+        h, w = gray.shape
+    flat = cv2.divide(gray, cv2.medianBlur(gray, max(31, (min(h, w) // 40) | 1)), scale=255)  # even out shadows
+    ink = 255 - cv2.adaptiveThreshold(flat, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 41, 15)
+    small = cv2.resize(ink, (800, max(1, round(800 * h / w))), interpolation=cv2.INTER_AREA)
+    turn = lambda img, a, interp, fill=0: cv2.warpAffine(img, cv2.getRotationMatrix2D((img.shape[1] / 2, img.shape[0] / 2), a, 1),
+                                                         img.shape[1::-1], flags=interp, borderValue=fill)
+    angle = max(np.arange(-4, 4.01, .25), key=lambda a: turn(small, a, cv2.INTER_NEAREST).sum(1).var())  # text rows sharpest
+    ink, flat = turn(ink, angle, cv2.INTER_NEAREST), turn(flat, angle, cv2.INTER_CUBIC, 255)
+    hor = cv2.morphologyEx(cv2.dilate(ink, np.ones((5, 1), np.uint8)), cv2.MORPH_OPEN,
+                           cv2.getStructuringElement(cv2.MORPH_RECT, (w // 25, 1)))
+    ver = cv2.morphologyEx(cv2.dilate(ink, np.ones((1, 5), np.uint8)), cv2.MORPH_OPEN,
+                           cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(40, h // 50))))
+    return flat, ink, hor, ver
+
+
+def heading(text):
+    """'title' for a column-title row ("Sl No | Questions"), 'section' for a "Part A" row, else None.
+
+    OCR often misreads these short cells ("Quest", "Pant - A"), so near spellings count."""
+    if re.match(r"\W*(part|section)\W*([a-e]|[ivx]{1,4}|\d)\b", text, re.I):
+        return "section"
+    words = re.findall(r"[^\W\d_]{3,}", text.lower())
+    near = [difflib.get_close_matches(x, ("question", "questions", "part", "section"), 1, .7) for x in words]
+    if not near or not all(near):
+        return None
+    return "title" if near[0][0].startswith("question") else "section"
+
+
+def table_lines(clean, hor, ver, lang, done=0):
+    """A paper printed as a table (No. | Question | Marks ...): one question per row between ruled lines.
+
+    done is the number of table questions on earlier pages: numbering continues, and the rows need no new heading.
+    Returns header lines plus "Qn. text [marks]" lines for split(), or None if the page has no such table."""
+    h, w = clean.shape
+    n, _, stats, cents = cv2.connectedComponentsWithStats((hor > 0).astype(np.uint8))
+    ys = sorted(int(cents[i][1]) for i in range(1, n) if stats[i, cv2.CC_STAT_WIDTH] > .3 * w)
+    ys = [y for k, y in enumerate(ys) if not k or y - ys[k - 1] > 15]
+    if len(ys) < 4:
+        return None
+    vertical = cv2.dilate(ver, np.ones((1, 7), np.uint8)) > 0
+    header, questions, rows = tesseract(clean[:ys[0]], lang, 4).splitlines(), [], []
+    for y0, y1 in zip(ys, ys[1:]):
+        if y1 - y0 < 25:
+            continue
+        xs = [0, *centres(vertical[y0:y1].mean(0) > .5), w]
+        cells = [(a, b) for a, b in zip(xs, xs[1:]) if b - a > 20]
+        a, b = max(cells, key=lambda c: c[1] - c[0])
+        rows.append((y0, y1, cells, b, row_text(clean[y0 + 4:y1 - 4, a + 6:b - 6], lang)))
+    # The questions follow the column-title row or, on the first page, a "Part A" row.
+    begin = next((i for i, r in enumerate(rows) if heading(r[4]) == "title" or (not done and heading(r[4]))), None)
+    if begin is None and not done:
+        return None
+    count = sections = 0
+    for i, (y0, y1, cells, b, text) in enumerate(rows):
+        if begin is not None and i < begin:  # rows of a header table (date, course title ...) keep all their cells
+            header.append(row_text(clean[y0 + 4:y1 - 4, 6:w - 6], lang))
+            continue
+        if heading(text):
+            if heading(text) == "section":      # keep it for split(), repairing a misread "Pant - A"
+                letter = re.search(r"\b([A-E]|[IVX]{1,4}|\d)\W*$", text)
+                sections += 1
+                questions.append(text if SECTION.fullmatch(text) else f"Part {letter.group(1) if letter else 'ABCDEFGH'[min(sections, 8) - 1]}")
+            continue
+        if len(re.findall(r"[^\W\d_]{2,}", text)) < 3:
+            continue
+        right = [c for c in cells if c[0] >= b]  # the marks column follows the question column; marks sit on its first line
+        marks = None
+        if right:  # black and white; read normally first ("2 L1" from a merged Marks | BT cell gives 2), then digits only
+            top = cv2.threshold(clean[y0 + 4:min(y1 - 4, y0 + 80), right[0][0] + 8:right[0][1] - 8], 0, 255,
+                                cv2.THRESH_BINARY | cv2.THRESH_OTSU)[1]
+            marks = (re.match(r"\W*(\d{1,3})\b", tesseract(top, lang, 7))
+                     or re.match(r"\W*(\d{1,3})\b", tesseract(top, lang, 7, "-c tessedit_char_whitelist=0123456789")))
+        text = re.sub(r"^\(?\d{1,3}[.)]?\s+(?=\w)", "", text)
+        count += 1
+        questions.append(f"Q{done + count}. {text}" + (f" [{marks.group(1)}]" if marks and f"[{marks.group(1)}]" not in text else ""))
+    if count < (1 if done else 2):
+        return None
+    # The header above the questions is a mix of crest, logo and table cells: keep the course title
+    # and any "Note:" / "Instructions:" items, otherwise all of it for the preparer to tidy.
+    blob = " ".join(header)
+    note_at = r"\b\S?(?:ote|nstructions?)\s*[:;]"
+    title = re.search(rf"title\s*[:;]\s*(.+?)\s*(?:\b\S{{0,2}}ourse\s+c\w*|\||{note_at}|$)", blob, re.I)
+    note = re.search(rf"{note_at}\s*(.+)$", blob, re.I)
+    if title:
+        items = re.split(r"\s*\b(?:\d{1,2}|[IVX]{1,3})[.)]\s+", note.group(1)) if note else []
+        header = [title.group(1), *(x for x in items if x.strip())]
+    if done:  # a repeated page heading is dropped; other text stays, for the preparer to see
+        header = [] if title else [x for x in header if len(re.findall(r"[^\W\d_]{2,}", x)) >= 4]
+    return header + questions
+
+
+def row_text(cell, lang):
+    return re.sub(r"\s+", " ", tesseract(cell, lang, 6)).strip(" |_—-–~")
+
+
+def ocr(image, lang, done=0):
+    """-> (text lines, number of questions read from a table)"""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+    flat, ink, hor, ver = prepare(gray)
+    clean = np.where(cv2.dilate(hor | ver, np.ones((3, 3), np.uint8)) > 0, 255, flat).astype(np.uint8)  # even grey page, rules erased
+    table = table_lines(clean, hor, ver, lang, done)
+    return (table, sum(bool(re.match(r"Q\d+\. ", x)) for x in table)) if table else (tesseract(clean, lang, 4).splitlines(), 0)
 
 
 def pdf_lines(raw, lang):
@@ -48,7 +168,7 @@ def pdf_lines(raw, lang):
             return lines, False
         if doc.page_count > MAX_OCR_PAGES:
             raise ValueError(f"A scanned PDF can have at most {MAX_OCR_PAGES} pages.")
-        lines = []
+        lines, done = [], 0
         for page in doc:  # scanned: no text layer
             # 300 dpi, lowered for large pages; a page that would need under 100 dpi to fit
             # the pixel budget is refused, so no crafted page size can exhaust memory.
@@ -59,7 +179,8 @@ def pdf_lines(raw, lang):
             if dpi < 100:
                 raise ValueError("This PDF has a page too large to read. Scan it at A4 or A3 size.")
             pix = page.get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72), colorspace=pymupdf.csGRAY)
-            lines += ocr(np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width), lang)
+            more, found = ocr(np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width), lang, done)
+            lines, done = lines + more, done + found
         return lines, True
 
 
@@ -100,7 +221,7 @@ def docx_lines(raw):
 
 
 def image_lines(image, lang):
-    return ocr(image, lang)
+    return ocr(image, lang)[0]
 
 
 def start(line):
@@ -143,12 +264,27 @@ def split(lines):
         if len(run) >= len(best):
             best = list(run)
     if not best:  # no numbering: one question per line, as plain text input would
-        return dict(title=title, instructions=[], questions=body, numbered=False)
+        return dict(title=title, instructions=[], questions=body, numbered=False, sections=[])
+    # Part A 1-5, Part B 1-5: each named part has its own list, which may also go on counting (6-10).
+    named = [i for i, x in enumerate(body) if SECTION.fullmatch(x)]
+    parts, last = [], 0
+    for a, b in zip(named, [*named[1:], len(body)]):
+        run = []
+        for mark in (m for m in marks if a < m[0] < b):
+            if mark[1] == (run[-1][1] if run else last) + 1 or (not run and mark[1] == 1):
+                run.append(mark)
+        if run:
+            parts.append((body[a], run)); last = run[-1][1]
+    sections = []
+    if sum(len(run) for _, run in parts) >= len(best):
+        best = []
+        for label, run in parts:
+            sections.append([len(best), label]); best += run
     questions = []
     for k, (i, _, first) in enumerate(best):
-        end = best[k + 1][0] if k + 1 < len(best) else len(body)
+        end = min([best[k + 1][0] if k + 1 < len(best) else len(body), *(s for s in named if s > i)])
         questions.append(join([first, *body[i + 1:end]]))
-    head = [x for x in body[:best[0][0]] if not HEADING.match(x)]
+    head = [x for x in body[:best[0][0]] if not HEADING.match(x) and not SECTION.fullmatch(x)]
     numbered = [(i, *s) for i, x in enumerate(head) if (s := start(x))]
     if numbered:  # numbered instructions
         cuts = [i for i, *_ in numbered]
@@ -164,7 +300,7 @@ def split(lines):
                 current = []
         if current:
             instructions.append(join(current))
-    return dict(title=title, instructions=[x for x in instructions if x], questions=questions, numbered=True)
+    return dict(title=title, instructions=[x for x in instructions if x], questions=questions, numbered=True, sections=sections)
 
 
 def extract(name, raw, lang, read_image):
@@ -191,4 +327,7 @@ if __name__ == "__main__":
     assert paper["questions"] == ["Explain why the sky is blue. [3]", "Name two planets near the Sun. [2]",
                                   "List one gas. [1]"], paper["questions"]
     assert paper["instructions"] == ["Time: 2 hours", "Answer all questions.", "Marks are shown in brackets."], paper
+    paper = split(["Test", "Note:", "Part - A", "1. Why is A?", "2. Why is B?", "Part - B", "1. Explain C", "in detail.", "2. Explain D."])
+    assert paper["questions"] == ["Why is A?", "Why is B?", "Explain C in detail.", "Explain D."], paper
+    assert paper["sections"] == [[0, "Part - A"], [2, "Part - B"]] and not paper["instructions"], paper
     print("paper_import self-check passed")

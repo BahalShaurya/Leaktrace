@@ -67,4 +67,8 @@ def test_blind_demo_and_ocr(tmp_path, monkeypatch):
     assert c.post("/api/classroom/trace", data={"text": text}).json()["centre"] == other
     blank = cv2.imencode(".png", np.full((256, 256), 255, np.uint8))[1].tobytes()
     assert c.post("/api/handwriting", files={"photo": ("blank.png", blank)}).json()["lines"] == []
+    from decode import vision
+    monkeypatch.setattr(vision, "FOLDER", tmp_path); vision.installed.cache_clear()
+    missing = c.post("/api/handwriting", files={"photo": ("page.png", png)}, data=dict(mode="best"))
+    assert missing.status_code == 503 and "not installed" in missing.json()["detail"]
     assert "sources of clean energy" not in (tmp_path / "audit.jsonl").read_text()

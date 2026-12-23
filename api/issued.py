@@ -4,6 +4,7 @@ import zipfile
 
 import pymupdf
 
+from common import order
 from common.keys import SignBank, word_offsets
 from common.wording import code, compile_plan
 from embed.typeset import render, to_image_pdf
@@ -26,6 +27,8 @@ def matches(directory, meta, key, centre):
         if meta.get("wording"):
             plan = compile_plan(paper, len(meta["centres"]), meta["wording_alpha"])
             paper = plan.apply(paper, code(key, centre, plan.indices))
+        if meta.get("order"):
+            paper = order.apply(paper, order.permutation(key, centre, meta["order"], len(paper["questions"])))
         _, layout = render(paper)
         bank = SignBank(key, layout, [centre])
         offsets = word_offsets(layout, bank, 0, meta["delta"], meta["eps"])

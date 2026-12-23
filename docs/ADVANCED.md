@@ -10,7 +10,7 @@ a copy. It cannot establish responsibility.
 
 ## Using the automatic layer
 
-On **Prepare copies**, choose **Spacing + automatic grammar** and review the
+On **Prepare copies**, choose **Spacing + automatic wording** and review the
 versions. Edit A, edit B and both edits can appear alongside the original.
 A question with one safe edit has only one alternative. Excluding a question
 removes every edit on that question and resets approval. The coverage count

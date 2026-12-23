@@ -34,14 +34,17 @@ keyed sign patterns, no sampling or bell-curve estimate), Bonferroni-corrected o
 The operator sets the threshold (default 10⁻³). The p-value does not measure guilt.
 
 ## Start the app
-**Windows:** double-click `start-leaktrace.bat`. It needs Ubuntu in WSL and Node.js; it builds the web app, sets up Python the first time, asks you to
-create an account if there is none, and opens http://localhost:8000. **Linux:** `cd web && npm ci && npm run build && cd ..`, then
+**Windows:** double-click `start-leaktrace.bat`. It needs Ubuntu in WSL and Node.js; it builds the web app, sets up Python the first time and opens http://localhost:8000. **Linux:** `cd web && npm ci && npm run build && cd ..`, then
 `bash scripts/env.sh bash scripts/start.sh`. Cases and results are kept in `outputs/cases/` (or the folder in `LEAKTRACE_DATA`).
 
 **Windows desktop window:** double-click `start-desktop.bat`. The first run installs the pinned Electron from
-`desktop/package-lock.json`. The window starts the engine privately in WSL, shows a "Create the first account" form when
-there is no account yet, and stops the engine when closed. It uses the same accounts and cases as the browser app. It needs
+`desktop/package-lock.json`. The window starts the engine privately in WSL, and stops the engine when closed. It uses the same accounts and cases as the browser app. It needs
 this folder, Ubuntu in WSL and Node.js; it is not a standalone installer.
+
+**First sign-in:** when there is no account yet, both launchers create user `admin` with password `1234` (both roles). It is
+never added next to existing accounts. This password is for demos on your own computer: the app only answers `localhost`
+unless `LEAKTRACE_HOSTS` names another host. Before anyone else can reach the app, add your own accounts with
+`make user NAME=asha ROLE=both` and delete the default with `bash scripts/env.sh python -m api.auth remove admin`.
 
 ## Commands (from this folder)
 ```
@@ -62,9 +65,11 @@ make e10            # layered simulated photos after image-only conversion
 make e11            # private English and Hindi typesetting checks before image conversion
 make e12            # paired recovery trials on simulated photos
 make e13            # automatic wording, interleaving and unissued controls
+python -m eval.e21_rewrite && python -m eval.e23_shuffle      # rewritten questions; photos of shuffled copies
+python -m eval.e22_unclear <gnhk folder> lines|blur           # second look at unclear handwriting; blur warning
 make printkit       # print test: 5 sheets to print + instructions -> print_kit/ (git-ignored; holds its secret key)
 make printtest      # check the photos of those sheets (Windows: check-print-test.bat)
-make user NAME=asha ROLE=both      # create an account first (preparer | investigator | both); asks for a password
+make user NAME=asha ROLE=both      # add an account (preparer | investigator | both); asks for a password
 make api            # FastAPI on :8000        make web   # React UI on :5173 (proxies /api), for development
 python docs/build_report.py     # final report PDF -> docs/LeakTrace_report.pdf
 ```
@@ -83,16 +88,25 @@ tests/      pytest (also run on GitHub for every push)                          
 ## Using the app
 
 For a first demo, sign in with both roles. Choose **Prepare copies** and
-download the English paper and centre list. Select **Spacing + automatic
-grammar**, review the highlighted wording and page counts, exclude any
-unsuitable pairs, then confirm the remaining set. Save the secret privately.
-**Spacing only** remains the default for identical question text.
+download the English paper and centre list. Keep the default **Spacing +
+automatic wording**, review the highlighted wording and page counts, exclude
+any unsuitable pairs, then confirm the remaining set. Save the secret privately.
+Choose **Spacing only** when every centre must get identical question text;
+those copies cannot be traced once someone retypes them. A short paper may
+not have enough wording choices, and the review then asks for spacing only.
+
+**Give every centre its own question order** is on by default. The order survives rewriting, so a paper copied
+in someone's own words can still be traced. Download the answer order with the copies: every centre needs its own
+marking order. Put `Part A`, `Part B` on their own line between questions to keep parts separate. See
+[rewritten copies](docs/REWRITTEN_COPIES.md) for how many questions are needed and the limits.
 
 **Trace a leak** accepts up to ten photos plus ten optional transcribed
-fragments for layered cases. The detector pools distinct phrases and checks
-for conflicting readings. Spacing-only cases still accept photos only.
+texts. It shows which questions of the exam the text contains, even when rewritten. The detector pools distinct phrases and checks
+for conflicting readings. For copies with spacing marks only, text shows the exam but not the centre.
 For a stronger handwriting reader run `python scripts/get_handwriting_model.py`
-once (2.2 GB, see models/handwriting/README.md). For a layered English
+once (2.2 GB, see models/handwriting/README.md). For messy handwriting add the best-quality reader with
+`bash scripts/env.sh python scripts/get_handwriting_model.py best` (3.4 GB): it read 93% of words on 19 real
+photos, takes 1 to 2 minutes a page on the processor and needs 8 GB of free memory. For a layered English
 exam with an issued archive, enter the key and choose **Handwritten copy**
 before uploading. The local reader uses wording shared by the original
 and approved alternatives. Check suggested changes against the photo
@@ -102,7 +116,7 @@ See [paper-guided handwriting tests and limits](docs/PAPER_GUIDED_OCR.md).
 and photo files, plus any generated overlays. Keep private text out of notes.
 
 
-* **Paper preparation:** upload the paper (a PDF, Word .docx, scan or photo, our JSON, or a .txt with blank-line-separated paragraphs; PDF, Word and photo papers are converted into an editable draft that you must check and tick before copies are made), a centre list (one id per
+* **Paper preparation:** upload the paper (a PDF, Word .docx, scan or photo, our JSON, or a .txt with blank-line-separated paragraphs; PDF, Word and photo papers are converted into an editable draft that you must check and tick before copies are made; scanned question tables with a marks column are read row by row, over several pages), a centre list (one id per
   line, ≤ 5000), a secret key (≥ 12 chars) → ZIP with one image-only PDF per centre (600 dpi; print at 100 %). The unmarked
   original is a separate, logged download. The key is used in memory only.
 * **Investigation:** pick the case, enter the same key and add up to 10 photos of the same leaked copy. Small crops are added together, so several
@@ -110,6 +124,7 @@ and photo files, plus any generated overlays. Keep private text out of notes.
   chance, and an overlay of the measured spacing on each photo. If several copies were mixed line by line, it lists every centre it can show was used.
 * **What to do next:** if no centre can be named, the app says why for each photo (out of focus, too small, too few lines, not matched to this exam) or
   that the photo is clear but matches no centre, so retaking it will not help. Checked in simulation: `python -m eval.advice_check`.
+* **Wrong key:** if no centre can be named, the app also checks whether the key opens this exam's archived copies and says so if it does not.
 * **Past results:** every analysis is saved with its measurements and can be downloaded as a PDF report. The marked-up pictures are kept; the original photo files are not, only their SHA-256.
 
 ## Security

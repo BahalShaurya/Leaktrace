@@ -36,7 +36,7 @@ def pages(questions, font_path):
         yield buf.getvalue(), rows
 
 
-def run(font_path, tmp, guided=False):
+def run(font_path, tmp, guided=False, speed=False):
     os.environ["LEAKTRACE_DATA"] = str(tmp / "cases")
     os.environ["LEAKTRACE_USERS"] = str(tmp / "users.json")
     os.environ.pop("LEAKTRACE_HTTPS", None)
@@ -46,7 +46,8 @@ def run(font_path, tmp, guided=False):
     from eval.e16_real_handwriting import edits, norm
 
     assert Path(main.DATA) == tmp / "cases" and Path(auth.users_path()) == tmp / "users.json"
-    assert trocr() is not None
+    if not speed:
+        assert trocr() is not None
     auth.add_user("evaluation", "temporary-evaluation", ["investigator"])
     client = TestClient(main.app)
     client.post("/api/login", data=dict(user="evaluation", password="temporary-evaluation")).raise_for_status()
@@ -60,6 +61,9 @@ def run(font_path, tmp, guided=False):
     key = layers.case_key(cid, meta, secret)
     qs = plan.apply(paper, code(key, target, plan.indices))["questions"]
     print("Issued", len(qs), "questions with", len(plan.indices), "choices", flush=True)
+    if speed:
+        compare_speed(client, dict(case_id=cid, key=secret), qs, font_path, plan)
+        return
     lines, timings, original = [], [], []
     fields = dict(case_id=cid, key=secret) if guided else {}
     for i, (page, truth) in enumerate(pages(qs, font_path), 1):
@@ -102,6 +106,37 @@ def run(font_path, tmp, guided=False):
     (dest / "case.json").write_text(json.dumps(metrics, indent=2), encoding="utf8")
 
 
+def compare_speed(client, fields, qs, font_path, plan):
+    """Time both readers on the same disposable exam, including archive checks."""
+    import cv2
+    import numpy as np
+    from eval.e16_real_handwriting import edits, norm
+    samples = list(pages(qs, font_path))
+    ref = " ".join(f"{i}. {q}" for i, q in enumerate(qs, 1))
+    expected = norm(ref).split()
+    for mode in ("fast", "full"):
+        lines = []
+        for (image, truth), turn in zip(samples, [0, 1, 3, 2], strict=True):
+            pixels = cv2.imdecode(np.frombuffer(image, np.uint8), 1)
+            photo = cv2.imencode(".png", np.rot90(pixels, turn))[1].tobytes()
+            start = perf_counter()
+            response = client.post("/api/handwriting", files={"photo": ("page.png", photo)},
+                                   data=dict(fields, mode=mode))
+            response.raise_for_status()
+            data = response.json()
+            print(mode, "rotation", data["rotation"], "lines", len(data["lines"]), "/", len(truth),
+                  "seconds", round(perf_counter() - start, 2), flush=True)
+            assert data["guided"] and data["rotation"] == turn * 90 and data["reader"] == mode
+            lines.extend(r["text"] for r in data["lines"])
+        text = "\n".join(lines)
+        response = client.post("/api/decode", data=dict(fields, text=text))
+        response.raise_for_status()
+        verdict = response.json()["result"]
+        wrong = sum(x is not None and x != y for x, y in zip(plan.observe(text), plan.observe(ref)))
+        print(mode, verdict.get("best_centre"), verdict["evidence"]["wording"]["observed"],
+              "wrong", wrong, "wer", round(edits(expected, norm(text).split()) / len(expected), 4), flush=True)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="leaktrace-e19-") as folder:
-        run(sys.argv[1], Path(folder), "--guided" in sys.argv)
+        run(sys.argv[1], Path(folder), "--guided" in sys.argv, "--speed" in sys.argv)

@@ -41,7 +41,7 @@ def photo(page, seed=5):
 # ---- who can do what --------------------------------------------------------------------------
 def test_everything_needs_a_login_and_the_right_role(case):
     routes = [("get", "/api/me", "any"), ("get", "/api/cases", "any"), ("get", f"/api/prepare/{case}", "prep"), ("get", f"/api/prepare/{case}/zip", "prep"),
-              ("get", f"/api/prepare/{case}/original", "prep"), ("post", "/api/prepare", "prep"), ("post", "/api/decode", "inv"), ("post", "/api/logout", "any"),
+              ("get", f"/api/prepare/{case}/original", "prep"), ("get", f"/api/prepare/{case}/order", "prep"), ("post", "/api/prepare", "prep"), ("post", "/api/decode", "inv"), ("post", "/api/logout", "any"),
               ("get", "/api/results", "inv"), ("get", "/api/results/{rid}", "inv"), ("get", "/api/results/{rid}/report", "inv")]
     routes.extend([("post", "/api/inspect", "prep"), ("get", "/api/example/english.json", "prep"), ("post", "/api/paper/extract", "prep")])
     routes.extend([("post", "/api/handwriting", "inv"), ("get", "/api/classroom/pack", "inv")])

@@ -21,6 +21,8 @@ QUESTIONS = [
     "Describe one way in which plants lose water through their leaves. [3]",
     "List two sources of renewable energy and give one advantage of each. [4]",
 ]
+MORE = ["Explain how a lever makes heavy work easier for a person.", "Compare two methods used to separate a mixture of salt and sand.",
+        "Describe how sound travels through a solid object."]
 # How each question is printed: a number, then lines wrapped at a fixed width.
 PAGES = [
     [TITLE, "Time: 2 hours     Maximum marks: 14", "Instructions", "1. Answer all questions.",
@@ -100,6 +102,57 @@ def test_scans_and_photos_go_through_ocr():
     assert close(shot["title"], TITLE) and all(close(a, b) for a, b in zip(shot["questions"], QUESTIONS)), shot
 
 
+def table_photo(page_two=False):
+    """page_two: the next page of the same table, with no title or column names above its rows.
+    A college-style paper ruled as a table (No. | Questions | M | BT | CO, Part A and Part B rows),
+    photographed small, tilted and compressed. Before table reading, Tesseract lost the left of each row."""
+    rows = [("", "Questions", "M", "BT", "CO"), ("", "Part - A", "", "", ""), *[(str(i + 1), q[:-4], q[-2], "L2", "01")
+            for i, q in enumerate(QUESTIONS[:3])], ("", "Part - B", "", "", ""), *[(str(i + 1), q[:-4], q[-2], "L3", "02")
+            for i, q in enumerate(QUESTIONS[3:])]]
+    if page_two:
+        rows = [(str(i + 6), q, "5", "L2", "03") for i, q in enumerate(MORE)]
+    xs, y = [40, 80, 470, 510, 545, 580], 140
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=620, height=842)
+        if not page_two:
+            page.insert_text((40, 60), "DEPARTMENT OF SCIENCE", fontsize=14, fontname="tiro")
+            page.insert_text((40, 90), f"Course Title: {TITLE}", fontsize=11, fontname="tiro")
+            page.insert_text((40, 120), "Note: 1. Answer all questions.", fontsize=10, fontname="tiro")
+        for cells in rows:
+            height = 22 if len(cells[1]) < 70 else 36
+            page.draw_line((xs[0], y), (xs[-1], y))
+            for k, text in enumerate(cells):
+                box = pymupdf.Rect(xs[k] + 3, y + 3, xs[k + 1] - 3, y + height)
+                page.insert_textbox(box, text, fontsize=10, fontname="tiro", align=1 if text.startswith("Part") else 0)
+                if not text.startswith("Part") or k == 0:
+                    page.draw_line((xs[k], y), (xs[k], y + height))
+            page.draw_line((xs[-1], y), (xs[-1], y + height))
+            y += height
+        page.draw_line((xs[0], y), (xs[-1], y))
+        img = cv2.imdecode(np.frombuffer(page.get_pixmap(dpi=110).tobytes("png"), np.uint8), cv2.IMREAD_COLOR)
+    img = cv2.warpAffine(img, cv2.getRotationMatrix2D((img.shape[1] / 2, img.shape[0] / 2), 1.2, 1), img.shape[1::-1],
+                         borderValue=(255, 255, 255))
+    return cv2.imencode(".jpg", cv2.GaussianBlur(img, (3, 3), 0), [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+
+
+def test_question_tables_are_read_row_by_row():
+    draft = extract("cie.jpg", table_photo(), "en", read)
+    assert draft["ocr"] and draft["title"] == TITLE and draft["instructions"] == ["Answer all questions."], draft
+    assert len(draft["questions"]) == 5, draft["questions"]
+    assert all(close(a, b) for a, b in zip(draft["questions"], QUESTIONS)), draft["questions"]
+    assert [q[-3:] for q in draft["questions"]] == [q[-3:] for q in QUESTIONS], draft["questions"]  # marks kept as [n]
+
+
+def test_question_tables_continue_on_the_next_page():
+    with pymupdf.open() as doc:
+        for shot in (table_photo(), table_photo(page_two=True)):
+            doc.new_page(width=620, height=842).insert_image(pymupdf.Rect(0, 0, 620, 842), stream=shot)
+        draft = extract("cie.pdf", doc.tobytes(), "en", read)
+    expected = QUESTIONS + [q + " [5]" for q in MORE]
+    assert draft["title"] == TITLE and len(draft["questions"]) == len(expected), draft
+    assert all(close(a, b) for a, b in zip(draft["questions"], expected)), draft["questions"]
+
+
 def test_endpoint_checks_role_and_input(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "DATA", str(tmp_path))
     c = TestClient(main.app)
@@ -132,7 +185,7 @@ def test_crafted_files_cannot_exhaust_the_server(monkeypatch):
         extract("evil.docx", out.getvalue(), "en", read)
     # A large scanned page renders within the pixel budget; a giant one is refused.
     sizes = []
-    monkeypatch.setattr(paper_import, "ocr", lambda image, lang: sizes.append(image.size) or ["Title", "1. One question here."])
+    monkeypatch.setattr(paper_import, "ocr", lambda image, lang, done: sizes.append(image.size) or (["Title", "1. One question here."], 0))
     def blank_pdf(points):
         with pymupdf.open() as doc:
             doc.new_page(width=points, height=points)

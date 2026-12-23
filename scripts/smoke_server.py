@@ -13,4 +13,4 @@ if __name__ == "__main__":
         os.environ.pop("LEAKTRACE_HTTPS", None)
         from api import auth
         auth.add_user("demo", "browser-demo-only", ["investigator", "preparer"])
-        uvicorn.run("api.main:app", host="127.0.0.1", port=8127)
+        uvicorn.run("api.main:app", host="127.0.0.1", port=int(os.environ.get("SMOKE_PORT", 8127)))

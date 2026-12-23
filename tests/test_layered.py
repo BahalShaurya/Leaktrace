@@ -153,7 +153,9 @@ def test_layered_end_to_end(tmp_path, monkeypatch):
     assert out["result"]["best_centre"] == "West" and out["result"]["channel"] == "wording"
     assert out["alpha"] == .001 and len(out["transcript_sha256"]) == 2
     assert out["result"]["evidence"]["wording"]["observed"] == 20
-    assert client.get("/api/results/" + out["id"]).json() == out
+    saved = client.get("/api/results/" + out["id"]).json()
+    shown, kept = out.pop("content"), saved.pop("content")
+    assert saved == out and len(shown["rows"]) == len(kept["rows"]) and "leaked" not in kept["rows"][0]      # question text is never stored
     report = client.get("/api/results/" + out["id"] + "/report")
     with pymupdf.open(stream=report.content, filetype="pdf") as doc:
         assert "Transcript" in doc[0].get_text() and "West" in doc[0].get_text()

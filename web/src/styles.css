@@ -1,5 +1,7 @@
 :root{color-scheme:light dark;--bg:#eef1f5;--panel:#fff;--ink:#17212e;--mut:#566273;--line:#d3dae3;--field:#fff;--head:#17283f;--acc:#1c5a9c;--acc-ink:#fff;--soft:#e5edf6;--ok:#1b7145;--ok-bg:#e8f5ee;--no:#8a5300;--no-bg:#fcf3e1;--bad:#b3261e;--r:10px}
-@media (prefers-color-scheme:dark){:root{--bg:#11171f;--panel:#1a222d;--ink:#e6ebf1;--mut:#a0adbd;--line:#334050;--field:#121922;--head:#0c131c;--acc:#7db3ee;--acc-ink:#0c1a2a;--soft:#233244;--ok:#79d3a3;--ok-bg:#16301f;--no:#f0bd6a;--no-bg:#33270f;--bad:#ff9c93}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#11171f;--panel:#1a222d;--ink:#e6ebf1;--mut:#a0adbd;--line:#334050;--field:#121922;--head:#0c131c;--acc:#7db3ee;--acc-ink:#0c1a2a;--soft:#233244;--ok:#79d3a3;--ok-bg:#16301f;--no:#f0bd6a;--no-bg:#33270f;--bad:#ff9c93}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#11171f;--panel:#1a222d;--ink:#e6ebf1;--mut:#a0adbd;--line:#334050;--field:#121922;--head:#0c131c;--acc:#7db3ee;--acc-ink:#0c1a2a;--soft:#233244;--ok:#79d3a3;--ok-bg:#16301f;--no:#f0bd6a;--no-bg:#33270f;--bad:#ff9c93}
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}header{background:var(--head);color:#fff}header .wrap{display:flex;align-items:center;gap:8px 28px;min-height:60px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}.brand svg{width:30px;fill:#b9c8da}.brand .moved{fill:#ffc65c}
@@ -53,5 +55,11 @@ fieldset{border:0;margin:0;padding:0;min-width:0}
 
 .choice{display:flex;gap:10px;align-items:center;margin:6px 0;font-weight:400;cursor:pointer}
 .choice input{width:auto;margin:0}
+.thumbs.rotate-pages img{height:auto;aspect-ratio:1;object-fit:contain;background:var(--soft)}
+.rotate-pages .inline{flex-wrap:wrap;gap:4px 10px}
+.read-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.read-actions button.quiet{white-space:normal}
 .draft input,.draft textarea{margin-bottom:12px}
 .draft h3{margin-top:0}
+.theme{width:auto;font-size:14px;padding:5px 8px;background:transparent;color:#d5deea;border-color:#ffffff40}.theme option{background:var(--panel);color:var(--ink)}header .theme:first-of-type{margin-left:auto}.who+.theme{margin-left:0!important}
+.doubts p{display:grid;gap:6px;justify-items:start}.doubts button.quiet{white-space:normal;text-align:left;border:1.5px solid transparent}.doubts button[aria-pressed=true]{border-color:var(--acc)}

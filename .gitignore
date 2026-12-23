@@ -27,3 +27,5 @@ models/handwriting/trocr/
 outputs/e16_mobile/
 outputs/e19/
 outputs/e20/
+outputs/e24/
+models/handwriting/best/

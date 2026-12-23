@@ -11,12 +11,31 @@ function Reading({ text, other }) {
   return <>{words.slice(0, start).join(' ')} {change && <mark>{change}</mark>} {words.slice(words.length - end).join(' ')}</>
 }
 
-export default function Review({ report, approved, onChange, excluded, toggle }) {
+function Order({ order, centres, most }) {
+  const parts = order.sections.filter(s => s.name)
+  return <>
+    <h3>Question order</h3>
+    <p>Every centre gets the {order.questions} questions in its own order{parts.length > 0 && ', inside ' + parts.map(s => `${s.name} (${s.size})`).join(' and ')}.
+      A leaked text needs about {order.needed} questions still in order to name a centre.</p>
+    {most < centres && <p role="alert">This paper allows too few orders for {centres} centres (enough for {most}).
+      {parts.length > 0 ? ' Delete the part names from the questions to shuffle the whole paper, or turn the question order off.' : ' Turn the question order off.'}</p>}
+    {order.refers.length > 0 && <p role="alert">Check {order.refers.map(i => 'Q' + i).join(', ')}: the text seems to refer to another question, and shuffling would separate them.</p>}
+  </>
+}
+
+export default function Review({ report, approved, onChange, excluded, toggle, few, orders, blocked, shuffle }) {
+  const order = shuffle && report.order && <Order order={report.order} centres={report.centres} most={orders} />
+  const marking = 'These questions can be answered in any order, and I will mark each centre with its own answer order.'
+  if (!report.pairs) return <section className="review">{order}
+    {!blocked && <label className="check"><input type="checkbox" checked={approved} onChange={onChange} /> {marking}</label>}</section>
+  // Hopelessly few choices on a short paper: do not make anyone read wording that will not be used.
+  if (few && shuffle && report.pairs.reduce((n, p) => n + p.slots, 0) < report.minimum) return <section className="review">
+    <p>This paper has too few questions that can be reworded safely, so every copy keeps the original wording. The question order marks the copies instead.</p>
+    {order}{!blocked && <label className="check"><input type="checkbox" checked={approved} onChange={onChange} /> {marking}</label>}</section>
   const selected = report.pairs.filter(p => !excluded.includes(p.question))
   const total = pairs => pairs.reduce((sum, p) => sum + p.slots, 0)
   const count = total(selected)
   const warnings = selected.filter(p => p.assessments.some(a => a.reasons.length))
-  const enough = count >= report.minimum
   return <section className="review">
     <h3 aria-live="polite">{count} choices across {selected.length} questions</h3>
     <p>At least {report.minimum} intact choices are needed for {report.centres} centres. Short excerpts may be inconclusive.</p>
@@ -36,7 +55,9 @@ export default function Review({ report, approved, onChange, excluded, toggle })
       </details>}
     </>}
     {warnings.length > 0 && <p role="alert">Check changes in {warnings.map(p => 'Q' + p.question).join(', ')} before approving.</p>}
-    {!enough && <p role="alert">Too few usable choices. Include more eligible questions or select spacing only.</p>}
+    {few && <p role="alert">Too few usable wording choices for this paper. {shuffle ? 'All copies will keep the original wording, and the question order is used instead.'
+      : 'Include more eligible questions, turn on the question order, or select spacing only.'}</p>}
+    {order}
     {report.choices > 0 && <div className="pairs" tabIndex={0} aria-label="Wording pairs">
       {report.pairs.map(pair => <div key={pair.question}>
         <strong>Q{pair.question}
@@ -59,7 +80,7 @@ export default function Review({ report, approved, onChange, excluded, toggle })
         })}
       </div>)}
     </div>}
-    {enough && <label className="check"><input type="checkbox" checked={approved} onChange={onChange} />
-      I reviewed the selected versions for equivalent meaning, difficulty, marks and answers.</label>}
+    {!blocked && <label className="check"><input type="checkbox" checked={approved} onChange={onChange} />
+      {!few && 'I reviewed the selected versions for equivalent meaning, difficulty, marks and answers. '}{shuffle && marking}</label>}
   </section>
 }

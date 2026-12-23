@@ -54,10 +54,15 @@ cloud upload is used. All papers are mock papers we wrote.
 14. **Stronger handwriting reader (new, optional).** Microsoft's free TrOCR
     model reads about 57% of words on real handwriting photos instead of
     35%. It takes up to 20 seconds a page.
+15. **Best-quality handwriting reader (new, optional).** After uploading a
+    handwritten page press **Best-quality read**. Qwen3.5 4B read 93% of words
+    on 19 real photos and takes 1 to 2 minutes a page. It can swap in a
+    believable wrong word ("buildings" became "bridges"), so compare every
+    line with the photo. Start it before you talk, not while people wait.
 
 Honest limits: a match points to the centre whose copy leaked. It cannot
 say which person at that centre leaked it. A full rewrite of every
-question removes the evidence.
+question removes the wording evidence; question order can still remain.
 
 Handwriting reader on real handwriting (E16, 172 real photos): the
 optional TrOCR reader gets about 59% of words right (the bundled reader
@@ -75,7 +80,9 @@ and open http://localhost:8000). Sign in.
 2. In **Trace a leak** pick "Handwritten copy" and upload photos of a
    handwritten copy of one centre's paper. Check and correct the text.
 3. Click **Analyse**. The app names the centre, or says Inconclusive.
-4. Show **Too little text**: delete most of the transcript and analyse
+4. Rewrite the questions in your own words, keep their order, paste them under **Transcribed text** and analyse.
+   The app shows which questions match and can still name the centre from their order.
+5. Show **Too little text**: delete most of the transcript and analyse
    again. The app refuses to decide.
 
 ## How it was checked

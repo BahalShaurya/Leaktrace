@@ -33,6 +33,18 @@ function Setup({ onLogin }) {
     <button className="go" disabled={!user || short || again !== password || busy}>Create account</button>{err && <p className="err" role="alert">{err}</p>}</form>)
 }
 
+const THEMES = [['', 'Same as system'], ['light', 'Light'], ['dark', 'Dark']]
+const saved = () => { try { return localStorage.getItem('theme') || '' } catch { return '' } }
+function Theme() {
+  const [theme, setTheme] = useState(saved)
+  useEffect(() => {
+    if (theme) document.documentElement.dataset.theme = theme
+    else delete document.documentElement.dataset.theme
+    try { localStorage.setItem('theme', theme) } catch { /* private window: the choice lasts until reload */ }
+  }, [theme])
+  return <select className="theme" aria-label="Theme" value={theme} onChange={e => setTheme(e.target.value)}>{THEMES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+}
+
 const TABS = [['prep', 'Prepare copies', 'preparer', Prepare], ['inv', 'Trace a leak', 'investigator', Investigate], ['hist', 'Past results', 'investigator', History]]
 
 export default function App() {
@@ -46,7 +58,7 @@ export default function App() {
   return (<>
     <header><div className="wrap"><span className="brand"><svg viewBox="0 0 32 20" aria-hidden="true"><rect x="0" y="2" width="9" height="4" /><rect x="12" y="2" width="8" height="4" /><rect x="23" y="2" width="9" height="4" /><rect x="0" y="13" width="9" height="4" /><rect className="moved" x="14" y="13" width="8" height="4" /><rect x="23" y="13" width="9" height="4" /></svg>LeakTrace</span>
       {me && <><nav aria-label="Main">{tabs.map(([id, name]) => <button key={id} aria-current={on[0] === id ? 'page' : undefined} onClick={() => setTab(id)}>{name}</button>)}</nav>
-        <span className="who">{me.user}<button onClick={signOut}>Sign out</button></span></>}</div></header>
+        <span className="who">{me.user}<button onClick={signOut}>Sign out</button></span></>}<Theme /></div></header>
     <main className="wrap">{me === undefined ? null : !me ? (setup ? <Setup onLogin={u => { setSetup(false); setMe(u) }} /> : <Login onLogin={setMe} />) : View ? <View /> : <p className="card">This account has no role yet. Ask the administrator to add one.</p>}</main>
     <footer className="wrap">A match can identify a copy. It cannot establish who leaked it. A rewrite can remove the evidence.</footer></>)
 }
