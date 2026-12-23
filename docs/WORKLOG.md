@@ -584,4 +584,18 @@ work, the 22 December work and Codex's 18 December handwriting update.
   Not reproduced on this laptop; same library versions and Tesseract language files of the same package.
 - While looking, two ways to lose a question silently were found and fixed: a missed rule joined "Part - B" to the question below it,
   and two-word questions such as "Define osmosis." were skipped. A row that reads as nearly nothing is read again at another size.
-  The test now prints every question it got. Whether this fixes GitHub's run is only known after the next push.
+  The test now prints every question it got. GitHub passed after the next push (156 passed on 7ee1cbb).
+
+## 23 December 2026 · New interface (Claude)
+
+The owner asked for a more professional, finished look, for exam office staff first. Eight looks and three layouts were drawn as
+pictures; the owner chose Typesetter's Proof with the answer on top, then asked for dark mode, accents and a theme list.
+
+- Built: home screen, Prepare in four steps, full-page results with a real measured line, addresses for past results, Settings.
+- The enlarged line uses the shifts the decoder already measured. On a mock photo they were 0.30 to 0.42 pt where 0.30 was set.
+- Every theme with every accent, plus yellow, black, white and grey as own colours (312 pairs), keeps text at 4.5:1 or better.
+- Tried a 70-character centre name, 22 px text and widths from 375 to 1180 px: nothing runs off the page.
+- Test changes: `smoke_web.py` follows the new steps with the same checks and adds going back, themes and the measured line.
+  The desktop self-test also checks that the chosen look is saved.
+- Checks: 156 Python tests in three groups, both browser tests, desktop self-test. Mock data only.
+- Committed and pushed to `upgrade/handwriting-followups` (pull request 2) on the owner's request.

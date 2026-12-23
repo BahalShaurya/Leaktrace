@@ -109,7 +109,7 @@ export default function Handwriting({ value, change, onRead, onBusy, multiple, c
     {busy && <div><p role="status">{progress} · {seconds} s</p>
       <button type="button" className="quiet" onClick={stop}>Stop waiting</button></div>}
     {error && <p role="alert" className="err">{error}</p>}
-    {!busy && soft.length > 0 && <p role="alert" className="card warnbox">Page {soft.join(', ')} looks out of focus, so expect many wrong words. If you can, take the photo again: tap the writing to focus and hold still.</p>}
+    {!busy && soft.length > 0 && <p role="alert" className="notice">Page {soft.join(', ')} looks out of focus, so expect many wrong words. If you can, take the photo again: tap the writing to focus and hold still.</p>}
     {!busy && files.length > 0 && <>
       <div className="read-actions">
         <button type="button" className="quiet" onClick={() => read(files, 'fast', true)}>Quick read again</button>
@@ -122,7 +122,7 @@ export default function Handwriting({ value, change, onRead, onBusy, multiple, c
       <summary>Review changes on {comparison.changed.length} line{comparison.changed.length === 1 ? '' : 's'}</summary>
       {comparison.changed.map(i => <p key={i}><strong>Line {i + 1} · OCR</strong> {comparison.original[i].text}<br />
         <strong>Suggested</strong> {comparison.lines[i].text}</p>)}
-      <button type="button" onClick={() => {
+      <button type="button" className="quiet" onClick={() => {
         change(comparison.original.map(line => line.text).join('\n'))
         setComparison(null); onReview?.(false); setNotice('Original OCR restored. Check the text against the photo.')
       }}>Restore original OCR and discard edits</button>
@@ -136,7 +136,7 @@ export default function Handwriting({ value, change, onRead, onBusy, multiple, c
         }} />
       <span className="hint" role="status">{notice || 'Only the wording is used. Spacing is lost when someone writes a copy by hand.'}</span>
     </div>
-    {!busy && doubts.length > 0 && <div className="field doubts"><h3>Read in two ways</h3>
+    {!busy && doubts.length > 0 && <div className="field doubts"><h2>Read in two ways</h2>
       <p className="hint">Compare with the photo and pick the right one. The first is in the transcript now.</p>
       {doubts.map(d => { const now = value.split('\n')[d.i]
         return <p key={d.i}><b>Line {d.i + 1}</b> {[d.text, d.other].map(t => <button key={t} type="button" className="quiet" aria-pressed={now === t} disabled={now !== d.text && now !== d.other}

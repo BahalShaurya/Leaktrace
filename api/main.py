@@ -20,7 +20,7 @@ from embed.typeset import render, rasterise, to_image_pdf, FONTS
 from decode.pipeline import Decoder
 from decode.handwriting import blurred, read_oriented, read_page, transcribe
 from decode.guided import PaperGuide
-from decode.overlay import draw_overlay, NOTICE
+from decode.overlay import clearest_line, draw_overlay, NOTICE
 from decode.advice import advise
 from api import auth, audit, report, layers, issued, classroom
 from common.wording import code, compile_plan, preflight
@@ -436,13 +436,14 @@ def decode(photo: list[UploadFile] | None = File(None), case_id: str = Form(...)
         r.update(best_centre=None, ranking=[], candidate_centres=[], lines_by_centre={})
     photos = []
     for f, sha, s in zip(photo, shas, singles):
-        g = s.get("_debug"); overlay = None
+        g = s.get("_debug"); overlay = line = None
         if g is not None and r["accept"] and ("spacing" in r["channel"] or r["channel"] == "both"):
             ov = draw_overlay(cv2.cvtColor(g["norm"], cv2.COLOR_GRAY2BGR), g, dec.bank, r["best"], meta["delta"], meta["eps"])
             overlay = "data:image/jpeg;base64," + base64.b64encode(cv2.imencode(".jpg", ov, [cv2.IMWRITE_JPEG_QUALITY, 85])[1]).decode()
+            line = clearest_line(g, dec.bank, r["best"], meta["delta"])      # words the saved overlay already shows
         if not s["accept"] or r.get("ambiguous"):
             s.update(best_centre=None, accept=False)
-        photos.append(dict(name=re.sub(r"[^\w .()-]", "_", os.path.basename(f.filename or "photo"))[:80], sha256=sha, overlay=overlay,
+        photos.append(dict(name=re.sub(r"[^\w .()-]", "_", os.path.basename(f.filename or "photo"))[:80], sha256=sha, overlay=overlay, line=line,
                            **{k: _plain(s.get(k)) for k in ("accept", "reason", "best_centre", "chance_match", "n_gaps", "n_lines", "page", "recovery", "motion_px")}))
     out = dict(id=uuid.uuid4().hex[:12], created=time.time(), by=me["user"], note=note.strip(), case_id=case_id, case_title=meta["title"], alpha=ALPHA,
                result={k: _plain(r.get(k)) for k in _PUBLIC}, advice=advise(r, singles, len(meta["centres"]), ALPHA),

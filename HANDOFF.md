@@ -3,7 +3,22 @@
 Last updated 23 December 2026 by Claude. History lives in
 [docs/WORKLOG.md](docs/WORKLOG.md); this file is only the current state.
 
-## Latest work · Paper-guided handwriting
+## Latest work · New interface (23 December)
+
+The owner chose the "Typesetter's Proof" look, layout B, and asked for dark mode, accents and a theme list. Built in `web/src/`:
+
+- Home screen; Prepare copies in four steps; a result fills its own page; past results have addresses (`#hist/<id>`), so Back works.
+- **The line that shows it best:** `clearest_line()` in `decode/overlay.py` returns the measured line that fits the named centre best
+  (`photos[i].line`). It is an illustration and decides nothing. Tracing rules and limits are unchanged.
+- **Settings:** light, dark or system; 10 light and 14 dark themes with search; accents or your own colour; font; text size.
+  A theme is three colours in `themes.js`; the rest is mixed and kept at 4.5:1 contrast (`themes.test.mjs`, runs before each build).
+- The look is saved in a cookie because the desktop app uses a new port each start. `desktop/main.cjs` keeps it in
+  `userData/appearance`; the window's other storage is still memory-only.
+- Font: Hanken Grotesk (OFL), bundled by npm. Nothing loads from the internet.
+- Design pictures and the picker page are in `.impeccable/` (ignored by git). Product facts are in `PRODUCT.md`.
+- Checks: 156 Python tests, `smoke_web`, `smoke_guided`, desktop `--self-test` with the pinned Electron.
+
+## Paper-guided handwriting
 
 See [E20 results and reproduction](docs/PAPER_GUIDED_OCR.md). The English
 handwriting workflow now uses the selected exam's shared wording, shows
@@ -49,7 +64,7 @@ Keep exam similarity separate from centre attribution and exam validity.
   `meta["order"]` holds the sections. Prepare copies shuffles by default; the API default is off. Importer,
   .txt and JSON papers keep Part A / Part B. This also fixed Part A questions landing in the instructions.
   Handwriting: `read_oriented(mode="unclear")` re-reads unclear lines with TrOCR, `blurred()` warns about
-  focus. Theme switch in the header. The IEEE paper does not describe question order yet.
+  focus. The IEEE paper does not describe question order yet.
 - **Quick fixes (Claude, 22 Dec):**
   - IEEE paper corrected: the wording rule is full agreement, not 90%
     (Table II: three choices reversed is 0/200 correct on current code);
@@ -203,7 +218,7 @@ Windows-side eval scripts: `PYTHONPATH=. .venv/Scripts/python.exe -X utf8 ...`
   `decode/guided.py` shared-word alignment and watermark phrase guard,
   `decode/advice.py` what-to-collect-next advice.
 - `embed/` typesetting and layered watermarks.
-- `web/src/` App, Prepare, Investigate, Handwriting, Result, History.
+- `web/src/` App (shell, sign-in), Home, Prepare, Investigate, Handwriting, Result, Line, History, Settings, Picker, themes.js.
 - `desktop/main.cjs` Electron shell (private server header, `--self-test`).
 - `eval/e1…e20` experiments; `tests/` pytest suite; `.github/workflows/tests.yml` CI.
 

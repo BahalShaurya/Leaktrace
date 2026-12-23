@@ -43,8 +43,15 @@ async function open(port, token) {
     if (new URL(details.url).origin !== origin) return done({ cancel: true })
     done({ requestHeaders: { ...details.requestHeaders, ...headers } })
   })
+  // The window's storage is memory-only, so sign-ins end with the app. Only the chosen look is kept, in one small file.
+  const look = path.join(app.getPath('userData'), 'appearance')
+  const saved = await fs.promises.readFile(look, 'utf8').catch(() => '')
+  if (/^[\w%.!~*'()-]{1,2000}$/.test(saved)) await isolated.cookies.set({ url: origin, name: 'appearance', value: saved, sameSite: 'strict', expirationDate: Date.now() / 1000 + 31536000 }).catch(() => {})
+  isolated.cookies.on('changed', (event, cookie, cause, removed) => {
+    if (cookie.name === 'appearance' && !removed) fs.promises.writeFile(look, cookie.value).catch(() => {})
+  })
   win = new BrowserWindow({ width: 1180, height: 860, minWidth: 420, show: false,
-    title: 'LeakTrace', autoHideMenuBar: true, backgroundColor: '#eef1f5',
+    title: 'LeakTrace', autoHideMenuBar: true, backgroundColor: '#ffffff',
     webPreferences: { session: isolated, sandbox: true, contextIsolation: true, nodeIntegration: false }
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -74,13 +81,18 @@ async function open(port, token) {
       await until(() => [...document.querySelectorAll('h1')].some(h => h.textContent === 'Past results'))
       const again = await fetch('/api/desktop/setup', { method: 'POST', body: new URLSearchParams({ user: 'other', password: 'another-test-account' }) })
       if (again.status !== 409) return 'repeat setup allowed'
+      button('Settings').click()
+      ;(await until(() => [...document.querySelectorAll('label')].find(l => l.textContent === 'Dark'))).click()
+      await until(() => document.documentElement.dataset.theme === 'dark')
       button('Sign out').click()
       await until(() => document.querySelector('#u') && !document.querySelector('#su'))
       return 'ok'
     } catch (e) { return e.message }
   }).toString() + ')()')
   if (result !== 'ok') throw Error('Desktop self-test failed: ' + result)
-  console.log('LeakTrace desktop passed server isolation, default admin sign-in, cookie, Past results tab, repeat-setup block and sign out.')
+  for (let i = 0; i < 20 && !fs.existsSync(look); i++) await delay(100)
+  if (!decodeURIComponent(fs.readFileSync(look, 'utf8')).includes('"mode":"dark"')) throw Error('The chosen look was not saved')
+  console.log('LeakTrace desktop passed server isolation, default admin sign-in, cookie, Past results tab, repeat-setup block, saved look and sign out.')
   close()
 }
 

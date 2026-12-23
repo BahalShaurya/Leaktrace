@@ -3,29 +3,46 @@ import numpy as np, cv2
 
 NOTICE = "INVESTIGATIVE LEAD - NOT PROOF"
 
+def predicted(dbg, bank, centre_index):
+    """Per-word direction of the shift this centre's key asks for: the running sum of the gap signs inside each line."""
+    S, by_line, on_line, pred = bank.S_gap[centre_index], {}, {}, {}
+    for j, (p, ln, k) in enumerate(bank.gap_ids):
+        if p == dbg["page"]: by_line.setdefault(ln, []).append(S[j])
+    for i, w in enumerate(dbg["words"]): on_line.setdefault(w["line"], []).append(i)
+    for ln, idxs in on_line.items():
+        cum = np.concatenate([[0.0], np.cumsum(np.array(by_line.get(ln, []), float))])
+        for k, i in enumerate(idxs):
+            pred[i] = cum[k] if k < len(cum) else 0.0
+    return pred, on_line
+
+def clearest_line(dbg, bank, centre_index, delta):
+    """The printed line whose measured shifts show this centre's pattern best, as an illustration. It decides nothing.
+
+    Shifts are in points, relative to where the whole line sits, because a photo only shows words moving against each other."""
+    pred, on_line = predicted(dbg, bank, centre_index)
+    best = None
+    for idxs in on_line.values():
+        seen = [i for i in idxs if dbg["q"][i] > 0.05]
+        if len(seen) < 3 or len(seen) < 0.8 * len(idxs): continue
+        base = float(np.median([dbg["dx"][i] - pred[i] * delta for i in seen]))
+        shift = {i: float(dbg["dx"][i]) - base for i in seen}
+        marked = [i for i in seen if pred[i]]
+        fits = sum(np.sign(pred[i]) * shift[i] > 0.25 * delta for i in marked)
+        rank = (2 * fits - len(marked), -sum(abs(shift[i] - pred[i] * delta) for i in seen) / len(seen))
+        if fits >= 2 and (best is None or rank > best[0]):
+            best = rank, [dict(text=w["text"], x0=round(w["x0"], 2), x1=round(w["x1"], 2), shift=round(shift[i], 2) if i in shift else None,
+                               marked=bool(pred[i])) for i in idxs for w in [dbg["words"][i]]]
+    return dict(page=int(dbg["page"]) + 1, words=best[1]) if best else None
+
 def draw_overlay(img, dbg, bank, centre_index, delta, eps, max_side=1800):
     """Boxes are placed on the PHOTO using the estimated homography.
     green = measured displacement agrees with the top candidate's key, red = disagrees, grey = too poor to use / not shifted."""
     g = img if img.ndim == 3 else cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
     out = g.copy()
-    Hinv = np.linalg.inv(dbg["H"]); pg = dbg["page"]
+    Hinv = np.linalg.inv(dbg["H"])
     words = dbg["words"]
     n_ok = n_bad = 0
-    S = bank.S_gap[centre_index]
-    # predicted per-word dx for the candidate: cumulative sum of gap signs inside each line
-    pred = {}
-    for gidx, (p, ln, k) in enumerate(bank.gap_ids):
-        pass
-    by_line = {}
-    for j, (p, ln, k) in enumerate(bank.gap_ids):
-        if p == pg: by_line.setdefault(ln, []).append(S[j])
-    wl = {}
-    for i, w in enumerate(words): wl.setdefault(w["line"], []).append(i)
-    for ln, idxs in wl.items():
-        sg = np.array(by_line.get(ln, []), float)
-        cum = np.concatenate([[0.0], np.cumsum(sg)]) if len(sg) else np.zeros(len(idxs))
-        for k, i in enumerate(idxs):
-            pred[i] = cum[k] if k < len(cum) else 0.0
+    pred, _ = predicted(dbg, bank, centre_index)
     for i, w in enumerate(words):
         q = dbg["q"][i]
         pts = np.float32([[w["x0"], w["y0"]], [w["x1"], w["y0"]], [w["x1"], w["y1"]], [w["x0"], w["y1"]]])

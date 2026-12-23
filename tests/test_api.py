@@ -27,7 +27,9 @@ def test_prepare_then_investigate():
     assert r.status_code == 200, r.text
     out = r.json(); res = out["result"]; ov = out["photos"][0]["overlay"]
     assert res["accept"] and res["best_centre"] == "K004" and ov.startswith("data:image/jpeg")
+    line = out["photos"][0]["line"]["words"]      # the enlarged example line: real words, shifts near the 0.3 pt that was set
+    assert len(line) >= 3 and sum(w["marked"] and w["shift"] is not None and 0.08 < abs(w["shift"]) < 0.6 for w in line) >= 2, line
     assert "NOT PROOF" in out["notice"]
     # wrong key must not identify anybody
     r2 = c.post("/api/decode", files={"photo": ("leak.jpg", buf.tobytes(), "image/jpeg")}, data={"case_id": cid, "key": "another-wrong-secret-key"})
-    assert not r2.json()["result"]["accept"]
+    assert not r2.json()["result"]["accept"] and r2.json()["photos"][0]["line"] is None

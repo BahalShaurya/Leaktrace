@@ -11,7 +11,7 @@ export default function FilePick({ label, hint, accept, multiple, files, onFiles
   return (<div className="field">
     <label htmlFor={id}>{label}</label>
     <div className={'drop' + (over ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); add(e.dataTransfer.files) }}>
-      <input id={id} type="file" accept={accept} multiple={multiple} aria-describedby={id + 'h'} onChange={e => { add(e.target.files); e.target.value = '' }} />
+      <input id={id} type="file" accept={accept} multiple={multiple} aria-describedby={id + 'h'} onChange={e => { add(e.target.files); e.target.value = '' }} /> <span className="or" aria-hidden="true">or drop {multiple ? 'files' : 'a file'} here</span>
       <span className="hint" id={id + 'h'}>{hint}</span>
     </div>
     {files.length > 0 && <ul className={images ? (onRotate ? 'thumbs rotate-pages' : 'thumbs') : 'picked'}>{files.map((f, i) => <li key={f.name + f.size}>
