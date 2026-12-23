@@ -1,7 +1,6 @@
 # Advanced watermarking | 17 December 2026
-> **17 December 2026 · Classroom and desktop upgrade.** The teacher demo,
-> handwriting reader and Windows desktop window are wired in and tested on
-> synthetic data. Plain-language summary: [DEMO_GUIDE.md](DEMO_GUIDE.md). Engineering
+> **17 December 2026 · Classroom and desktop upgrade.** The handwriting reader and Windows desktop window are wired in and tested on
+> synthetic data (the teacher demo tab was removed on 18 December). Plain-language summary: [DEMO_GUIDE.md](DEMO_GUIDE.md). Engineering
 > notes: [CLASSROOM.md](CLASSROOM.md) and [the handoff](../HANDOFF.md).
 
 The app can now make two independently keyed wording choices inside a single
@@ -11,7 +10,7 @@ a copy. It cannot establish responsibility.
 
 ## Using the automatic layer
 
-On **Prepare copies**, choose **Spacing + automatic grammar** and review the
+On **Prepare copies**, choose **Spacing + automatic wording** and review the
 versions. Edit A, edit B and both edits can appear alongside the original.
 A question with one safe edit has only one alternative. Excluding a question
 removes every edit on that question and resets approval. The coverage count

@@ -13,26 +13,32 @@ from PIL import Image
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from common.config import DEFAULT_ALPHA
 from common.keys import SignBank, word_offsets, derive_key
 from embed.typeset import render, rasterise, to_image_pdf, FONTS
 from decode.pipeline import Decoder
-from decode.handwriting import transcribe
-from decode.overlay import draw_overlay, NOTICE
+from decode.handwriting import blurred, read_oriented, read_page, transcribe
+from decode.guided import PaperGuide
+from decode.overlay import clearest_line, draw_overlay, NOTICE
 from decode.advice import advise
 from api import auth, audit, report, layers, issued, classroom
 from common.wording import code, compile_plan, preflight
-from common import paper_import
+from common import order, paper_import
 from embed.layered import check_layout
 
 app = FastAPI(title="LeakTrace", description="Exam-paper leak attribution. " + NOTICE, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(classroom.router)
+# Refuse other Host names so a web page cannot reach this local service through DNS rebinding
+# (it matters more now that fresh installs have a known admin / 1234). Add a real host name here when deploying.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=os.environ.get("LEAKTRACE_HOSTS", "localhost,127.0.0.1,[::1],testserver").split(","))
 DATA = os.environ.get("LEAKTRACE_DATA", "outputs/cases")
 os.makedirs(DATA, exist_ok=True)
 ALPHA = float(os.environ.get("LEAKTRACE_ALPHA", DEFAULT_ALPHA))      # fixed by the operator, never by the person investigating
 if not 0 < ALPHA <= 0.01: raise RuntimeError("LEAKTRACE_ALPHA must be above 0 and at most 0.01")
 MB = 2 ** 20
 MAX_PAPER, MAX_CENTRES, MAX_PHOTO, MAX_BODY, MAX_PIXELS = 2 * MB, 1 * MB, 25 * MB, 80 * MB, 64_000_000
+MAX_TRANSCRIPT = 200_000     # bytes of leaked text compared with the exam; a 40-question paper is under 10,000
 MAX_PHOTOS = 10
 MAX_CACHED_DECODERS = 4
 JOBS: dict[str, dict] = {}
@@ -78,11 +84,19 @@ def paper_from_upload(name: str, raw: bytes, lang: str) -> dict:
         if not ok: raise HTTPException(400, "the paper needs a title, a list of questions, and language en or hi")
         if "alternatives" in src:
             p["alternatives"] = src["alternatives"]
+        sections = src.get("sections")
     else:
         blocks = [b.strip().replace("\n", " ") for b in re.split(r"\n\s*\n", txt.strip().replace("\r", "")) if b.strip()]
-        p = dict(lang=lang, title=blocks[0] if blocks else "", subtitle="", instructions=[], questions=blocks[1:])
+        questions, sections = [], []
+        for b in blocks[1:]:      # a block such as "Part B" names the questions after it
+            if order.HEADING.fullmatch(b): sections.append([len(questions), b])
+            else: questions.append(b)
+        p = dict(lang=lang, title=blocks[0] if blocks else "", subtitle="", instructions=[], questions=questions)
     if not p["title"].strip() or not p["questions"] or any(not q.strip() for q in p["questions"]):
         raise HTTPException(400, "the paper needs a title and nonempty questions")
+    if sections:
+        try: p["sections"] = order.check(sections, len(p["questions"]))
+        except ValueError as exc: raise HTTPException(400, str(exc)) from exc
     return p
 
 _ID = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 ._-]{0,62}[A-Za-z0-9_-])?")
@@ -151,58 +165,78 @@ def extract_paper(paper: UploadFile = File(...), lang: str = Form("en"), me=Depe
 
 @app.post("/api/inspect")
 def inspect(paper: UploadFile = File(...), centres: UploadFile = File(...), lang: str = Form("en"),
-            automatic: bool = Form(False), me=Depends(auth.need("preparer"))):
+            automatic: bool = Form(False), layered: bool = Form(True), shuffle: bool = Form(False), me=Depends(auth.need("preparer"))):
     source = paper_from_upload(paper.filename, read_upload(paper, MAX_PAPER, "paper"), lang)
     ids = parse_centres(read_upload(centres, MAX_CENTRES, "centre list"))
     try:
         with _PREPARE_SLOT:
-            preview = layers.draft(source, automatic, len(ids), ALPHA / 2, preview=True)
+            preview = layers.draft(source, automatic, len(ids), layers.share(True, shuffle, ALPHA), preview=True) if layered else dict(choices=0, centres=len(ids))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    log(me["user"], "inspect", automatic=automatic, choices=preview["choices"], centres=len(ids))
+    if shuffle:
+        n, sections = len(source["questions"]), order.check(source.get("sections"), len(source["questions"]))
+        preview["order"] = dict(questions=n, sections=[dict(name=s[1], size=len(g)) for s, g in zip(sections, order.groups(sections, n))],
+                                refers=order.refers(source["questions"]), needed=order.needed(len(ids), layers.share(False, True, ALPHA), sections, n),
+                                most=order.capacity(sections, n, layers.share(False, True, ALPHA)),
+                                most_with_wording=order.capacity(sections, n, layers.share(True, True, ALPHA)))
+    log(me["user"], "inspect", automatic=automatic, choices=preview["choices"], centres=len(ids), shuffle=shuffle)
     return preview
 
 
-def build_case(case_id, user, paper, ids, key, delta, eps, progress=lambda n: None, layered=False):
+def build_case(case_id, user, paper, ids, key, delta, eps, progress=lambda n: None, layered=False, shuffle=False):
     """Write a complete case (unmarked original, layout, ZIP of marked copies, meta) into the data folder."""
     d = f"{DATA}/{case_id}"; os.makedirs(d, exist_ok=True)
     pdf, layout = render(paper); salt = secrets.token_bytes(16)
     with open(f"{d}/master.pdf", "wb") as f: f.write(pdf)
     with open(f"{d}/layout.json", "w", encoding="utf-8") as f: json.dump(layout, f)
     case_key = derive_key(key, salt)
-    plan = compile_plan(paper, len(ids), ALPHA / 2) if layered else None
+    part = layers.share(layered, shuffle, ALPHA)
+    n, sections = len(paper["questions"]), order.check(paper.get("sections"), len(paper["questions"]))
+    if shuffle:
+        for _ in range(20):      # two centres rarely draw the same order; a new salt redraws all of them
+            if order.preflight(case_key, ids, sections, n, part): break
+            salt = secrets.token_bytes(16); case_key = derive_key(key, salt)
+        else: raise ValueError("Could not give every centre its own question order. Turn shuffling off for this paper.")
+    plan = compile_plan(paper, len(ids), part) if layered else None
     if plan:
         check_layout(paper, layout, plan)
         preflight(plan, case_key, ids)
     else:
-        bank = SignBank(case_key, layout, ids)
+        if not shuffle: bank = SignBank(case_key, layout, ids)
         paper = {k: v for k, v in paper.items() if k != "alternatives"}
     with open(f"{d}/paper.json", "w", encoding="utf-8") as f:
         json.dump(paper, f, ensure_ascii=False)
+    answers = ["Centre," + ",".join(f"Printed question {i + 1}" for i in range(n))]
     with zipfile.ZipFile(f"{d}/copies.zip", "w", zipfile.ZIP_DEFLATED) as z:      # centre copies only: the unmarked original stays here
         for i, cid in enumerate(ids):
-            if plan:
-                copy = plan.apply(paper, code(case_key, cid, plan.indices))
+            if plan or shuffle:
+                copy = plan.apply(paper, code(case_key, cid, plan.indices)) if plan else paper
+                if shuffle:
+                    drawn = order.permutation(case_key, cid, sections, n); copy = order.apply(copy, drawn)
+                    answers.append(cid + "," + ",".join(str(q + 1) for q in drawn))
                 _, reference = render(copy)
                 bank = SignBank(case_key, reference, [cid])
             else:
                 copy, reference = paper, layout
-            off = word_offsets(reference, bank, 0 if plan else i, delta, eps)
+            off = word_offsets(reference, bank, 0 if plan or shuffle else i, delta, eps)
             z.writestr(f"copies/{cid}.pdf", to_image_pdf(render(copy, off)[0]))
             progress(i + 1)
         z.writestr("README.txt", f"LeakTrace case {case_id}\nOne PDF per centre. Give each centre only its own file, and print at 100% / actual size.\n{DISCLAIMER}\n")
     # written last: a case exists only once it is complete
     meta = dict(version=2, check_issued=True, salt=salt.hex(), centres=ids, delta=delta, eps=eps, lang=paper["lang"], title=paper["title"], created=time.time(), created_by=user)
     if plan:
-        meta.update(version=4 if "extra_readings" in paper else 3, wording=len(plan.indices), wording_alpha=ALPHA / 2,
+        meta.update(version=4 if "extra_readings" in paper else 3, wording=len(plan.indices), wording_alpha=part,
                     automatic=paper.get("grammar_version") == 1)
+    if shuffle:
+        meta["order"] = sections
+        with open(f"{d}/order.csv", "w", encoding="utf-8-sig", newline="") as f: f.write("\r\n".join(answers) + "\r\n")
     with open(f"{d}/meta.json.tmp", "w", encoding="utf-8") as f: json.dump(meta, f)
     os.replace(f"{d}/meta.json.tmp", f"{d}/meta.json")
 
-def _prepare_worker(job_id, user, layered, *args):
+def _prepare_worker(job_id, user, layered, shuffle, *args):
     J = JOBS[job_id]
     try:
-        with _PREPARE_SLOT: build_case(job_id, user, *args, progress=lambda n: J.update(done=n), layered=layered)
+        with _PREPARE_SLOT: build_case(job_id, user, *args, progress=lambda n: J.update(done=n), layered=layered, shuffle=shuffle)
         log(user, "prepare_done", case=job_id); J["state"] = "done"
     except Exception as e:
         log(user, "prepare_failed", case=job_id, error=type(e).__name__); J["error"] = str(e); J["state"] = "error"
@@ -210,7 +244,7 @@ def _prepare_worker(job_id, user, layered, *args):
 @app.post("/api/prepare")
 def prepare(paper: UploadFile = File(...), centres: UploadFile = File(...), key: str = Form(..., max_length=500), lang: str = Form("en"),
             delta: float = Form(0.30), eps: float = Form(0.30), wording: bool = Form(False),
-            automatic: bool = Form(False), approved_pairs: str | None = Form(None),
+            automatic: bool = Form(False), approved_pairs: str | None = Form(None), shuffle: bool = Form(False),
             me=Depends(auth.need("preparer"))):
     if len(key.strip()) < 12: raise HTTPException(400, "secret key must be at least 12 characters")
     if not (0.02 <= delta <= 1.5 and 0.02 <= eps <= 1.5): raise HTTPException(400, "delta/epsilon must be between 0.02 and 1.5 pt")
@@ -219,13 +253,16 @@ def prepare(paper: UploadFile = File(...), centres: UploadFile = File(...), key:
     if layered:
         try:
             with _PREPARE_SLOT:
-                pap = layers.draft(pap, automatic, len(ids), ALPHA / 2, approved_pairs)
+                pap = layers.draft(pap, automatic, len(ids), layers.share(True, shuffle, ALPHA), approved_pairs)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+    if shuffle:
+        try: order.preflight(b"size check only", ids, order.check(pap.get("sections"), len(pap["questions"])), len(pap["questions"]), layers.share(layered, True, ALPHA))
+        except ValueError as exc: raise HTTPException(400, str(exc)) from exc
     job_id = uuid.uuid4().hex[:10]; os.makedirs(f"{DATA}/{job_id}")
     JOBS[job_id] = dict(state="running", done=0, total=len(ids))
-    log(me["user"], "prepare", case=job_id, centres=len(ids), delta=delta, eps=eps, layered=layered, automatic=automatic)
-    threading.Thread(target=_prepare_worker, args=(job_id, me["user"], layered, pap, ids, key, delta, eps), daemon=True).start()
+    log(me["user"], "prepare", case=job_id, centres=len(ids), delta=delta, eps=eps, layered=layered, automatic=automatic, shuffle=shuffle)
+    threading.Thread(target=_prepare_worker, args=(job_id, me["user"], layered, shuffle, pap, ids, key, delta, eps), daemon=True).start()
     return dict(case_id=job_id, centres=len(ids))
 
 @app.get("/api/prepare/{job_id}")
@@ -243,6 +280,14 @@ def prepare_zip(job_id: str, me=Depends(auth.need("preparer"))):
     log(me["user"], "download_copies", case=job_id)
     return FileResponse(f"{d}/copies.zip", media_type="application/zip", filename=f"leaktrace_{job_id}.zip")
 
+@app.get("/api/prepare/{job_id}/order")
+def answer_order(job_id: str, me=Depends(auth.need("preparer"))):
+    """For marking: which original question stands at each printed number of each centre's copy."""
+    d = case_dir(job_id)
+    if not os.path.exists(f"{d}/order.csv"): raise HTTPException(404, "every copy of this exam has the same order")
+    log(me["user"], "download_order", case=job_id)
+    return FileResponse(f"{d}/order.csv", media_type="text/csv", filename=f"leaktrace_{job_id}_answer_order_keep_secret.csv")
+
 @app.get("/api/prepare/{job_id}/original")
 def original(job_id: str, me=Depends(auth.need("preparer"))):
     d = case_dir(job_id); log(me["user"], "download_unmarked_original", case=job_id)
@@ -256,7 +301,8 @@ def cases(me=Depends(auth.current)):
         if CASE_ID.fullmatch(c) and os.path.exists(f"{DATA}/{c}/meta.json"):
             m = load_json(f"{DATA}/{c}/meta.json")
             out.append(dict(case_id=c, title=m["title"], lang=m["lang"], created=m["created"], n_centres=len(m["centres"]),
-                            wording=m.get("wording", 0), archive=m.get("version", 1) >= 2))
+                            wording=m.get("wording", 0), archive=m.get("version", 1) >= 2, shuffled=bool(m.get("order")),
+                            text=bool(m.get("wording") or m.get("check_issued"))))
     return sorted(out, key=lambda c: -c["created"])
 
 def _decoder(case_id, key):
@@ -286,20 +332,47 @@ _HANDWRITING_SLOT = threading.Semaphore(1)
 
 
 @app.post("/api/handwriting")
-def handwriting(photo: UploadFile = File(...), me=Depends(auth.need("investigator"))):
+def handwriting(photo: UploadFile = File(...), case_id: str = Form("", max_length=32),
+                key: str = Form("", max_length=500), mode: str = Form("", max_length=8),
+                rotation: int = Form(-1), me=Depends(auth.need("investigator"))):
+    if mode not in ("", "fast", "full", "unclear", "best") or rotation not in (-1, 0, 90, 180, 270):
+        raise HTTPException(400, "Choose a valid reader and page rotation.")
     raw = read_upload(photo, MAX_PHOTO, "photo")
     with _HANDWRITING_SLOT:
         img = read_photo(raw)
         if min(img.shape[:2]) < 64:
             raise HTTPException(400, "Use an upright photo showing the page.")
         try:
-            lines = transcribe(img)
+            guide = None
+            if case_id and key:
+                d = case_dir(case_id)
+                meta = load_json(f"{d}/meta.json")
+                if meta.get("wording") and meta.get("lang") == "en" and meta.get("check_issued"):
+                    # Only unlock the approved text with a verified case key.
+                    k = layers.case_key(case_id, meta, key)
+                    if k is None or not issued.matches(d, meta, k, meta["centres"][0]):
+                        raise HTTPException(400, "Cannot verify this exam key and archive. Check the key or use plain OCR.")
+                    paper = load_json(f"{d}/paper.json")
+                    plan = compile_plan(paper, len(meta["centres"]), meta["wording_alpha"])
+                    guide = PaperGuide(paper, plan)
+            if mode or rotation != -1:
+                rows, angle, reader = read_oriented(img, mode=mode or "full", rotation=rotation,
+                                                    paired=bool(guide))
+                result = guide.review(rows) if guide else dict(lines=[line for line, _ in rows if line])
+                if mode == "unclear":      # a second reading that differs is offered next to the first
+                    for line, (kept, other) in zip(result["lines"], rows):
+                        if other and line["uncertain"]: line["other"] = other["text"] if line["text"] != other["text"] else kept["text"]
+                result.update(rotation=angle, reader=reader, blurred=blurred(img, angle))
+            else:
+                # Existing API clients retain their original reader and response format.
+                result = guide.review(read_page(img, paired=True)) if guide else dict(lines=transcribe(img))
         except (FileNotFoundError, ImportError) as exc:
-            raise HTTPException(503, "Install local handwriting models and ONNX Runtime.") from exc
+            raise HTTPException(503, "The best-quality reader is not installed. Run scripts/get_handwriting_model.py best, or use the thorough read." if mode == "best"
+                                else "Install local handwriting models and ONNX Runtime.") from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-    log(me["user"], "handwriting", sha256=hashlib.sha256(raw).hexdigest(), lines=len(lines))
-    return dict(lines=lines)
+    log(me["user"], "handwriting", sha256=hashlib.sha256(raw).hexdigest(), lines=len(result["lines"]))
+    return result
 
 
 def _plain(v):
@@ -321,22 +394,27 @@ def decode(photo: list[UploadFile] | None = File(None), case_id: str = Form(...)
     if not photo and not texts: raise HTTPException(400, "Provide photos or a transcript.")
     if len(photo) > MAX_PHOTOS or len(texts) > MAX_PHOTOS:
         raise HTTPException(400, f"At most {MAX_PHOTOS} photos and {MAX_PHOTOS} text fragments.")
-    if sum(len(t.encode()) for t in texts) > MAX_PAPER:
+    if sum(len(t.encode()) for t in texts) > MAX_TRANSCRIPT:
         raise HTTPException(413, "Transcript too large.")
     d = case_dir(case_id)
     meta = load_json(f"{d}/meta.json")
-    if texts and not meta.get("wording"):
+    if texts and not (meta.get("wording") or meta.get("check_issued")):
         raise HTTPException(400, "This case only supports photos.")
     hashes = [hashlib.sha256(t.encode()).hexdigest() for t in texts]
     raws = [read_upload(f, MAX_PHOTO, "photo") for f in photo]; shas = [hashlib.sha256(r).hexdigest() for r in raws]
     if len(set(shas)) != len(shas): raise HTTPException(400, "the same photo was added twice")
     with _DECODE_SLOTS:
         imgs = [read_photo(r) for r in raws]
-        if meta.get("wording"):
+        if meta.get("wording") or meta.get("order"):
             k = layers.case_key(case_id, meta, key)
             if k is None: raise HTTPException(400, "Key does not match this legacy case.")
             r, singles, dec = layers.investigate(load_json(f"{d}/paper.json"), meta, k, ALPHA,
                                                  imgs, texts, load_json(f"{d}/layout.json") if imgs else None)
+        elif not imgs:      # spacing marks only: the text can still show which exam this is
+            k = layers.case_key(case_id, meta, key)
+            r, singles, dec = dict(accept=False, ranking=[], n_centres=len(meta["centres"]),
+                                   reason="These copies carry spacing marks only, so a retyped text cannot show which centre it came from. "
+                                          "Add a photo of the leaked copy if there is one."), [], None
         else:
             dec, meta = _decoder(case_id, key)
             r, singles = dec.decode_many(imgs, ocr_scales=(1.5, 3.0, 4.5), deskew=True)
@@ -345,33 +423,40 @@ def decode(photo: list[UploadFile] | None = File(None), case_id: str = Form(...)
         if meta.get("check_issued"):
             centre = r.get("best_centre") if r["accept"] else next(
                 (s["best_centre"] for s in singles if s["accept"]), None)
-            if centre and not issued.matches(d, meta, k, centre):
+            # Without a lead any copy tells whether the key opens this exam: a wrong key looks like weak evidence otherwise.
+            if not issued.matches(d, meta, k, centre or meta["centres"][0]):
                 r = dict(accept=False, issued_mismatch=True, ranking=[], n_centres=len(meta["centres"]),
-                         reason="Could not reproduce the issued copy. Check the secret, archive and rendering environment.")
+                         reason="This key does not reproduce the copies issued for this exam. Check that you chose the right exam and "
+                                "entered the whole key. If both are right, the saved case files or the fonts have changed since then.")
                 for s in singles:
                     s.update(accept=False, best_centre=None, chance_match=None, reason=r["reason"])
+        # The questions themselves are shown only to someone who holds the exam's key.
+        content = layers.compare(load_json(f"{d}/paper.json"), texts) if texts and meta.get("check_issued") and not r.get("issued_mismatch") else None
     if not r["accept"]:
         r.update(best_centre=None, ranking=[], candidate_centres=[], lines_by_centre={})
     photos = []
     for f, sha, s in zip(photo, shas, singles):
-        g = s.get("_debug"); overlay = None
-        if g is not None and r["accept"] and r["channel"] != "wording":
+        g = s.get("_debug"); overlay = line = None
+        if g is not None and r["accept"] and ("spacing" in r["channel"] or r["channel"] == "both"):
             ov = draw_overlay(cv2.cvtColor(g["norm"], cv2.COLOR_GRAY2BGR), g, dec.bank, r["best"], meta["delta"], meta["eps"])
             overlay = "data:image/jpeg;base64," + base64.b64encode(cv2.imencode(".jpg", ov, [cv2.IMWRITE_JPEG_QUALITY, 85])[1]).decode()
+            line = clearest_line(g, dec.bank, r["best"], meta["delta"])      # words the saved overlay already shows
         if not s["accept"] or r.get("ambiguous"):
             s.update(best_centre=None, accept=False)
-        photos.append(dict(name=re.sub(r"[^\w .()-]", "_", os.path.basename(f.filename or "photo"))[:80], sha256=sha, overlay=overlay,
+        photos.append(dict(name=re.sub(r"[^\w .()-]", "_", os.path.basename(f.filename or "photo"))[:80], sha256=sha, overlay=overlay, line=line,
                            **{k: _plain(s.get(k)) for k in ("accept", "reason", "best_centre", "chance_match", "n_gaps", "n_lines", "page", "recovery", "motion_px")}))
     out = dict(id=uuid.uuid4().hex[:12], created=time.time(), by=me["user"], note=note.strip(), case_id=case_id, case_title=meta["title"], alpha=ALPHA,
                result={k: _plain(r.get(k)) for k in _PUBLIC}, advice=advise(r, singles, len(meta["centres"]), ALPHA),
                photos=photos, transcript_sha256=hashes, notice=NOTICE, disclaimer=DISCLAIMER)
+    if content:      # saved without the leaked or original wording
+        out["content"] = dict(total=content["total"], rows=[{k: x[k] for k in ("question", "score", "changed")} for x in content["rows"]])
     os.makedirs(f"{DATA}/results", exist_ok=True); p = f"{DATA}/results/{out['id']}.json"
     with open(p + ".tmp", "w", encoding="utf-8") as f: json.dump(out, f)
     os.replace(p + ".tmp", p)
     log(me["user"], "decode", case=case_id, result=out["id"], photo_sha256=shas, transcript_sha256=hashes,
         channel=r.get("channel"), accept=bool(r["accept"]), centre=r.get("best_centre") if r["accept"] else None,
         p=_plain(r.get("p_best")), alpha=ALPHA)
-    return JSONResponse(out)
+    return JSONResponse(dict(out, content=content) if content else out)
 
 def load_result(rid: str) -> dict:
     if not re.fullmatch(r"[0-9a-f]{12}", rid) or not os.path.exists(f"{DATA}/results/{rid}.json"): raise HTTPException(404, "unknown result")

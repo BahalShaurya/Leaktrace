@@ -41,7 +41,7 @@ def photo(page, seed=5):
 # ---- who can do what --------------------------------------------------------------------------
 def test_everything_needs_a_login_and_the_right_role(case):
     routes = [("get", "/api/me", "any"), ("get", "/api/cases", "any"), ("get", f"/api/prepare/{case}", "prep"), ("get", f"/api/prepare/{case}/zip", "prep"),
-              ("get", f"/api/prepare/{case}/original", "prep"), ("post", "/api/prepare", "prep"), ("post", "/api/decode", "inv"), ("post", "/api/logout", "any"),
+              ("get", f"/api/prepare/{case}/original", "prep"), ("get", f"/api/prepare/{case}/order", "prep"), ("post", "/api/prepare", "prep"), ("post", "/api/decode", "inv"), ("post", "/api/logout", "any"),
               ("get", "/api/results", "inv"), ("get", "/api/results/{rid}", "inv"), ("get", "/api/results/{rid}/report", "inv")]
     routes.extend([("post", "/api/inspect", "prep"), ("get", "/api/example/english.json", "prep"), ("post", "/api/paper/extract", "prep")])
     routes.extend([("post", "/api/handwriting", "inv"), ("get", "/api/classroom/pack", "inv")])
@@ -74,6 +74,16 @@ def test_passwords_are_hashed_and_guessing_is_limited():
     assert codes == [401] * 5 + [429] * 2
     assert c.post("/api/login", data={"user": "victim", "password": PW}).status_code == 429
     with pytest.raises(ValueError): auth.add_user("x", "short", ["preparer"])
+
+def test_default_admin_only_when_there_are_no_accounts(monkeypatch, tmp_path):
+    assert not auth.ensure_default_admin() and "admin" not in auth.load_users()      # real accounts exist: no admin
+    monkeypatch.setenv("LEAKTRACE_USERS", str(tmp_path / "fresh.json"))
+    assert auth.ensure_default_admin() and not auth.ensure_default_admin()
+    assert auth.login("admin", "1234")[1]["roles"] == list(auth.ROLES)
+
+def test_rebound_host_names_are_refused():
+    assert client().get("/api/health", headers={"Host": "evil.example"}).status_code == 400
+    assert client().get("/api/health", headers={"Host": "127.0.0.1:8000"}).status_code != 400
 
 # ---- inputs -----------------------------------------------------------------------------------------
 @pytest.mark.parametrize("bad", ["../evil", "a/b", "a\\b", "C:evil", "..", "x.", "CON", "nul.txt", "A" * 65, "A1\na1", "", "=cmd", "x\x00y"])

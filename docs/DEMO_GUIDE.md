@@ -1,4 +1,8 @@
-# LeakTrace in plain words | Upgrades and teacher demo
+# LeakTrace in plain words | Upgrades and demo
+
+> **18 December 2026 · Teacher demo tab removed** from the web and desktop app at the
+> owner's request. The classroom exercise and its /api/classroom routes stay in the
+> backend (tests and the E15–E18 handwriting experiments use them).
 
 Everything here runs on one Windows laptop. No internet, paid service or
 cloud upload is used. All papers are mock papers we wrote.
@@ -32,15 +36,13 @@ cloud upload is used. All papers are mock papers we wrote.
    and compared, so a chance match with a wrong key is blocked.
 10. **Handwriting reader (new).** A photo of a handwritten copy is read
     locally with free PP-OCRv5 models. You check and correct the text
-    before it is used. This works for the teacher demo and for real
-    prepared cases (Trace a leak, then "Handwritten copy"). Several pages
+    before it is used. This works for prepared cases (Trace a leak, then "Handwritten copy"). Several pages
     can be uploaded at once.
-11. **Teacher demo (new).** Ten anonymous one-page quizzes, one per centre.
-    The app draws one at random and hides which. The teacher handwrites
-    it, photographs it, and the app names the centre. Then the teacher
-    reveals the hidden draw to compare.
+11. **Teacher demo (removed 18 December).** The tab that drew one of ten
+    quizzes at random is no longer in the app.
 12. **Desktop window (new).** `start-desktop.bat` opens LeakTrace as its own
-    Windows app. The first launch shows a "Create the first account" form.
+    Windows app. On a fresh install sign in as **admin / 1234** (created
+    automatically when no account exists; both roles).
     The engine runs privately and stops when the window closes. The browser
     version (`start-leaktrace.bat`) still works with the same accounts.
 
@@ -52,56 +54,40 @@ cloud upload is used. All papers are mock papers we wrote.
 14. **Stronger handwriting reader (new, optional).** Microsoft's free TrOCR
     model reads about 57% of words on real handwriting photos instead of
     35%. It takes up to 20 seconds a page.
+15. **Best-quality handwriting reader (new, optional).** After uploading a
+    handwritten page press **Best-quality read**. Qwen3.5 4B read 93% of words
+    on 19 real photos and takes 1 to 2 minutes a page. It can swap in a
+    believable wrong word ("buildings" became "bridges"), so compare every
+    line with the photo. Start it before you talk, not while people wait.
 
 Honest limits: a match points to the centre whose copy leaked. It cannot
 say which person at that centre leaked it. A full rewrite of every
-question removes the evidence.
+question removes the wording evidence; question order can still remain.
 
-Handwriting reader on real handwriting (E16): it reads only about 4 in 10
-words correctly from real people's handwriting photos. In the demo, plan
-for the teacher to fix or retype most of the transcript before tracing.
-The app never guessed a wrong centre from bad OCR; it said Inconclusive.
+Handwriting reader on real handwriting (E16, 172 real photos): the
+optional TrOCR reader gets about 59% of words right (the bundled reader
+about 41%), but on about 1 page in 10 it invents extra lines, so delete
+anything that is not on the page. In the demo, plan for the teacher to fix many words, or retype
+the questions, before tracing. No reader ever named a wrong centre from bad
+OCR; the app said Inconclusive.
 
-## Teacher demo script (about 5 minutes)
+## Demo script (about 5 minutes)
 
 Before class: double-click `start-desktop.bat` (or `start-leaktrace.bat`
-and open http://localhost:8000). Sign in. Optionally print the ten PDFs
-from **Teacher demo → Download all 10 PDFs**.
+and open http://localhost:8000). Sign in.
 
-1. Open **Teacher demo** and click **Draw a random paper**. Explain that
-   the app picked one of ten centres and is hiding which one.
-2. Show the ten questions. Point out that all ten centres have the same
-   quiz. Only small instruction words like Name/List and give/state differ.
-3. Ask a teacher to copy the ten questions by hand on plain paper, in dark
-   ink, keeping the instruction words exactly.
-4. Photograph the page with a phone, send it to the laptop and upload it
-   under **Handwritten page**. The text appears for checking.
-5. Read the transcript against the page with the teacher and correct it.
-   With real handwriting expect to fix most words, or simply type the ten
-   questions as written. Then click **Trace transcript**.
-6. The app names a centre, for example "Centre 04", and shows how many
-   of the 20 choices it could read (15 are needed).
-7. Click **Reveal drawn centre**. It shows "Match" if the handwriting
-   came from the drawn paper.
-
-Extra points to show:
-
-- **Paper draw.** Hand a teacher one of the printed PDFs without telling
-  you which. The app still finds it. The answer follows the page, not the
-  digital draw.
-- **Mixing copies.** Copy five questions from one printed PDF and five from
-  another. The app answers "Inconclusive" instead of blaming one centre.
-- **Too little text.** Delete most of the transcript and trace again. The
-  app refuses to decide.
-- **A real case.** In **Prepare copies** make copies of the English mock
-  paper, then in **Trace a leak** pick "Handwritten copy" and upload photos
-  of a handwritten copy.
+1. In **Prepare copies** make marked copies of the English mock paper.
+2. In **Trace a leak** pick "Handwritten copy" and upload photos of a
+   handwritten copy of one centre's paper. Check and correct the text.
+3. Click **Analyse**. The app names the centre, or says Inconclusive.
+4. Rewrite the questions in your own words, keep their order, paste them under **Transcribed text** and analyse.
+   The app shows which questions match and can still name the centre from their order.
+5. Show **Too little text**: delete most of the transcript and analyse
+   again. The app refuses to decide.
 
 ## How it was checked
 
 The automated browser test (`scripts/smoke_web.py`) signs in, makes marked
 copies, traces a photo, a short text, a three-page handwritten-mode copy
-(West, 32 of 32 choices), a synthetic handwriting photo of a drawn quiz,
-a corrected transcript, a reveal, a reset and an unrelated printed copy.
-The desktop self-test fills in the first-account form, draws a quiz,
-blocks a second setup and signs out. See [CLASSROOM.md](CLASSROOM.md).
+(West, 32 of 32 choices), and checks a PDF paper draft. The desktop self-test signs in as
+the default admin, opens Past results, blocks a second setup and signs out. See [CLASSROOM.md](CLASSROOM.md).

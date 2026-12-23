@@ -25,6 +25,7 @@ h1 {{ font-size: {size+4}pt; text-align: center; margin: 0 0 4pt 0; font-weight:
 .rule {{ border-top: 0.8pt solid #000; margin: 4pt 0 8pt 0; }}
 .ins {{ font-size: {size-1}pt; margin: 0 0 3pt 0; }}
 .hd {{ font-weight: bold; margin: 6pt 0 3pt 0; text-align: left; }}
+.sec {{ font-weight: bold; margin: 6pt 0 5pt 0; text-align: center; break-after: avoid; }}
 p.q {{ margin: 0 0 7pt 0; break-inside: avoid; }}
 """
 
@@ -36,7 +37,10 @@ def paper_units(paper: dict, max_questions: int | None = None):
         u.append(("ins", f"{i}. {t}"))
     u.append(("rule", ""))
     qs = paper["questions"][: max_questions] if max_questions else paper["questions"]
+    names = {i: label for i, label in paper.get("sections") or [] if label}
     for i, q in enumerate(qs, 1):
+        if i - 1 in names:
+            u.append(("sec", names[i - 1]))
         u.append(("q", f"{i}. {q}"))
     return u
 
@@ -58,7 +62,7 @@ def build_html(paper: dict, offsets: dict | None = None, max_questions: int | No
             spans.append(f'<span class="w" id="w{g}"{style}>{_html.escape(tok)}</span>')
             words.append(tok); g += 1
         inner = " ".join(spans)
-        tag = {"h1": "h1", "sub": "div class=\"sub\"", "hd": "div class=\"hd\"",
+        tag = {"h1": "h1", "sub": "div class=\"sub\"", "hd": "div class=\"hd\"", "sec": "div class=\"sec\"",
                "ins": "div class=\"ins\"", "q": "p class=\"q\""}[kind]
         close = tag.split()[0]
         parts.append(f"<{tag}>{inner}</{close}>")

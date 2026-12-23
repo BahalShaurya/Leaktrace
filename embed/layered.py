@@ -7,9 +7,11 @@ from embed.typeset import render
 
 def question_rows(paper, layout):
     sizes = [1 + len(q.split()) for q in paper["questions"]]
-    start = len(layout["words"]) - sum(sizes)
+    names = {i: len(label.split()) for i, label in paper.get("sections") or []}
+    start = len(layout["words"]) - sum(sizes) - sum(names.values())
     rows = []
-    for size in sizes:
+    for i, size in enumerate(sizes):
+        start += names.get(i, 0)
         words = layout["words"][start:start + size]
         rows.append({(w["page"], w["line"]) for w in words})
         start += size

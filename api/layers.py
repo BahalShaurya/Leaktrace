@@ -3,9 +3,11 @@ import hashlib
 import hmac
 import json
 
+from common import order
 from common.assessment import assess
 from common.keys import derive_key
-from common.wording import compile_plan, min_choices, score_text
+from common.rewrite import Exam
+from common.wording import code, compile_plan, min_choices, score_text
 from decode import locate, score
 from decode.pipeline import Decoder, read_photo
 from embed.layered import advanced_paper, check_layout, question_rows
@@ -21,6 +23,14 @@ def case_key(case_id, meta, secret):
         check = hmac.digest(key, b"LeakTrace case check v2", "sha256").hex()
         return key if hmac.compare_digest(check, meta["verifier"]) else None
     return secret.encode()
+
+
+CANDIDATES = 12      # layouts tried per photo when the visible order still fits several centres
+
+
+def share(wording, shuffled, alpha):
+    """The case's error budget is split equally over its layers; spacing is always one of them."""
+    return alpha / (1 + bool(wording) + bool(shuffled))
 
 
 def draft(source, automatic, n, alpha, selection=None, preview=False):
@@ -88,36 +98,116 @@ def wording_evidence(plan, texts, key, ids, alpha):
     return observed, verdict
 
 
-def decide(spacing, wording, ids, alpha):
-    """Either channel may identify a copy. Charge both tests and veto conflicts."""
-    evidence = {}
-    for name, item in (("spacing", spacing), ("wording", wording)):
+def decide(spacing, wording, ids, alpha, sequence=None):
+    """Any layer may identify a copy. Charge every layer the case has and veto conflicts."""
+    evidence, n = {}, 1 + (wording is not None) + (sequence is not None)
+    layers = {"spacing": spacing, "wording": wording, "order": sequence}
+    for name, item in layers.items():
         if item is not None:
             evidence[name] = {k: item[k] for k in (
                 "accept", "p_best", "observed", "available", "matches", "contradictions",
                 "minimum", "reason", "mixture", "review", "n_gaps", "n_lines") if k in item}
-            evidence[name]["threshold"] = alpha / 2
+            evidence[name]["threshold"] = alpha / n
             if item.get("conflict"):
                 evidence[name]["reason"] = "The photographs point to different copies."
-    positive = [c for c in (spacing, wording) if c and c["accept"]]
-    conflict = (wording.get("ambiguous") or (spacing and spacing.get("conflict"))
-                or len({r["best_centre"] for r in positive}) > 1)
+    positive = {name: c for name, c in layers.items() if c and c["accept"]}
+    conflict = ((wording and wording.get("ambiguous")) or (spacing and spacing.get("conflict"))
+                or len({r["best_centre"] for r in positive.values()}) > 1)
     if conflict or not positive:
         reason = ("Conflicting readings. Check the material separately." if conflict else
-                  wording.get("reason") if spacing is None else "Neither spacing nor wording was conclusive.")
+                  " ".join(c.get("reason") or "" for c in (wording, sequence) if c).strip() if spacing is None else
+                  "Neither spacing nor wording was conclusive." if sequence is None else
+                  "No layer was conclusive." + (f" {sequence['reason']}" if sequence.get("reason") else ""))
         return dict(accept=False, reason=reason, ranking=[], n_centres=len(ids), evidence=evidence,
                     ambiguous=bool(conflict))
-    channel = "both" if len(positive) == 2 else "spacing" if positive[0] is spacing else "wording"
-    result = dict(positive[0])
-    p = min(1., 2 * min(r["p_best"] for r in positive))
+    channel = "both" if set(positive) == {"spacing", "wording"} else "+".join(positive)
+    result = {k: v for k, v in next(iter(positive.values())).items() if k != "fits"}
+    p = min(1., n * min(r["p_best"] for r in positive.values()))
     result.update(channel=channel, n_centres=len(ids), p_best=p, chance_match=score.odds_text(p),
                   evidence=evidence)
     result.setdefault("candidate_centres", [result["best_centre"]])
     return result
 
 
+def ordered(paper, meta, key, alpha, imgs, texts, layout):
+    """Cases whose copies differ in question order: read the order first, then measure spacing on the layouts that fit it.
+
+    Leaving out layouts cannot create a false match: every centre still pays for the whole list (p times N)."""
+    ids, sections, n = meta["centres"], meta["order"], len(paper["questions"])
+    part = share(meta.get("wording"), True, alpha)
+    plan = compile_plan(paper, len(ids), meta["wording_alpha"]) if meta.get("wording") else None
+    readings = [read_photo(img, layout, ocr_scales=(1.5, 3., 4.5), deskew=True) for img in imgs]
+    every = texts + [" ".join(w["text"] for w in ocr) for _, ocr, _, _ in readings]
+    exam = Exam(paper)
+    read = [(rows, repeated) for rows, repeated in map(exam.find, every)]
+    # One wrong guess spoils an order, so guessed questions count only when the clear ones are too few. That choice
+    # looks at how many questions were read, never at a centre, so the false-match bound stays valid.
+    for guesses in (False, True):
+        sequences = [[r["question"] for r in rows if r["question"] not in repeated and (guesses or not r.get("guess"))] for rows, repeated in read]
+        sequence = order.evidence(sequences, key, ids, sections, n, part)
+        if sequence["p_best"] < part:
+            break
+    doubtful = sorted({r["question"] for rows, _ in read for r in rows if r.get("guess")})
+    if sequence["accept"] and not guesses and doubtful:
+        full = [[r["question"] for r in rows if r["question"] not in repeated] for rows, repeated in read]
+        if not order.evidence(full, key, ids, sections, n, part)["accept"]:
+            sequence["review"] = [q + 1 for q in doubtful]      # named without them, but they do not fit: a wrong guess or a swap
+    observed, wording = wording_evidence(plan, every, key, ids, part) if plan else (None, None)
+    if not readings:
+        return decide(None, wording, ids, alpha, sequence), [], None
+    # Which copies' layouts to try. A photo shows neighbours, and few centres print the same two questions one after the
+    # other. This only ranks: a question misread at the edge of a photo must not rule out the right copy.
+    pairs = [(x["question"], y["question"]) for rows, _ in read[len(texts):] for x, y in zip(rows, rows[1:])]
+    def rank(centre):
+        place = {q: i for i, q in enumerate(order.permutation(key, centre, sections, n))}
+        steps = [place[b] - place[a] for a, b in pairs]
+        return sum(s == 1 for s in steps) - sum(s < 0 for s in steps)
+    points = {c: rank(c) for c in ids}
+    if plan:      # the likeliest wording breaks ties
+        agree = {c: sum(a == b for a, b in zip(code(key, c, plan.indices), observed) if b is not None) for c in ids}
+    likely = sorted(ids, key=lambda c: (points[c], c in sequence["fits"], agree[c] if plan else 0), reverse=True)
+    tied = sum(points[c] == points[likely[0]] for c in ids)
+    tried, limit = [], CANDIDATES // min(len(imgs), 3)      # several photos rank better and take longer
+    for centre in likely[:limit]:
+        if any(t[2]["accept"] and points[t[1]] > points[centre] for t in tried):
+            break      # found, and nobody left fits the visible neighbours as well
+        copy = order.apply(plan.apply(paper, observed) if plan else paper, order.permutation(key, centre, sections, n))
+        pdf, ref = render(copy)
+        rematched = [(norm, ocr, locate.match_to_master(ocr, ref), dict(info, diag=dict(info["diag"]), timing=dict(info["timing"])))
+                     for norm, ocr, _, info in readings]
+        decoder = Decoder(ref, rasterise(pdf), key, [centre], meta["delta"], meta["eps"], alpha=part / len(ids))
+        spacing, singles = decoder.decode_many(imgs, readings=rematched)
+        for r in (spacing, *singles):
+            if r.get("p_best") is not None:
+                r.update(p_best=min(1., r["p_best"] * len(ids)), n_centres=len(ids), alpha=part)
+                r["chance_match"] = score.odds_text(r["p_best"])
+        tried.append((spacing.get("p_best") if spacing.get("p_best") is not None else 2., centre, spacing, singles, decoder))
+    tried.sort(key=lambda t: t[0])
+    _, _, spacing, singles, decoder = tried[0]
+    named = sorted(t[1] for t in tried if t[2]["accept"])
+    if len(named) > 1:
+        spacing = dict(spacing, accept=False, conflict=named)
+    elif not named and tied > limit:
+        spacing = dict(spacing, reason="Too few questions are visible to tell which copy's page layout this is. Add photos that show more of the same copy.")
+    return decide(spacing, wording, ids, alpha, sequence), singles, decoder
+
+
+def compare(paper, texts):
+    """Which questions of this exam the texts contain, rewritten or not. Content only: it says nothing about a centre."""
+    exam, best = Exam(paper), {}
+    for text in texts:
+        for r in exam.find(text)[0]:
+            if r["question"] not in best or r["score"] > best[r["question"]]["score"]:
+                best[r["question"]] = r
+    return dict(total=len(paper["questions"]), rows=[
+        dict(question=q + 1, score=r["score"], changed=r["changed"], leaked=r["text"], original=paper["questions"][q])
+        for q, r in sorted(best.items())])
+
+
 def investigate(paper, meta, key, alpha, imgs, texts, layout=None):
     """Select a common layout from OCR alone, before comparing any centre signs."""
+    if meta.get("order"):
+        return ordered(paper, meta, key, alpha, imgs, texts, layout)
     ids = meta["centres"]
     # An operator may tighten the threshold after the case was prepared.
     # Load the saved code even then, and apply today's threshold at scoring.

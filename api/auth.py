@@ -1,7 +1,7 @@
 """Accounts and sessions.  Accounts live in a JSON file that holds salted scrypt hashes, never passwords.
 
     python -m api.auth add <name> --role preparer|investigator|both      (asks for the password)
-    python -m api.auth list | remove <name>
+    python -m api.auth list | remove <name> | default      (default: admin / 1234 if there are no accounts)
 """
 from __future__ import annotations
 import os, json, time, hmac, hashlib, secrets, threading, argparse, getpass, re
@@ -37,6 +37,17 @@ def add_user(name: str, password: str, roles: list[str]):
     if not roles or set(roles) - set(ROLES): raise ValueError(f"roles must be from {ROLES}")
     users = load_users(); salt = secrets.token_bytes(16)
     users[name] = dict(salt=salt.hex(), hash=_hash(password, salt), roles=list(roles)); _save(users)
+
+DEFAULT_USER, DEFAULT_PASSWORD = "admin", "1234"
+
+def ensure_default_admin() -> bool:
+    """Owner's demo choice: with no accounts at all, create admin / 1234 with both roles.
+    ponytail: weak on purpose, fine on localhost only; add a password-change screen before any shared use."""
+    with _LOCK:
+        if load_users(): return False
+        salt = secrets.token_bytes(16)
+        _save({DEFAULT_USER: dict(salt=salt.hex(), hash=_hash(DEFAULT_PASSWORD, salt), roles=list(ROLES))})
+    return True
 
 def login(name: str, password: str) -> tuple[str, dict]:
     """-> (session token, session).  401 on bad credentials, 429 after repeated failures for one name."""
@@ -75,13 +86,15 @@ def need(role: str):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
     a = sp.add_parser("add"); a.add_argument("name"); a.add_argument("--role", choices=[*ROLES, "both"], required=True)
-    sp.add_parser("list"); r = sp.add_parser("remove"); r.add_argument("name"); x = ap.parse_args()
+    sp.add_parser("list"); sp.add_parser("default"); r = sp.add_parser("remove"); r.add_argument("name"); x = ap.parse_args()
     if x.cmd == "add":
         pw = getpass.getpass("Password (10+ characters): ")
         if pw != getpass.getpass("Again: "): raise SystemExit("passwords do not match")
         try: add_user(x.name, pw, list(ROLES) if x.role == "both" else [x.role])
         except ValueError as e: raise SystemExit(str(e))
         print("saved", x.name)
+    elif x.cmd == "default":
+        if ensure_default_admin(): print(f"No account yet: created {DEFAULT_USER} / {DEFAULT_PASSWORD} (both roles).")
     elif x.cmd == "list":
         for n, u in load_users().items(): print(n, ", ".join(u["roles"]))
     else:

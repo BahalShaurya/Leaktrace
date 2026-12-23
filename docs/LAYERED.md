@@ -16,7 +16,7 @@ the earlier integration. E11 intentionally exercises the single-edit generator.
 ## Try a case
 
 1. Start the app as described in the README. Download an English or Hindi paper
-   and centre list on Prepare copies. Select **Spacing + automatic grammar**,
+   and centre list on Prepare copies. Select **Spacing + automatic wording**,
    then **Review wording**. The original file needs no alternatives.
 2. Review the original and alternative versions together. Confirm only after
    checking the answer key, meaning, difficulty, marks, timing and accessibility.
