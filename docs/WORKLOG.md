@@ -573,3 +573,15 @@ Owner approved a processor-only test on the laptop; it ran well, so the reader w
 
 Later that day the owner asked for everything to be committed and pushed to `upgrade/handwriting-followups` (pull request 2): this
 work, the 22 December work and Codex's 18 December handwriting update.
+
+## 23 December 2026 · After the push: security review and a failed GitHub check (Claude)
+
+- **Security review of d4dcaec, all three confirmed and fixed:** text such as 200,000 `[` took time with the square of its length
+  (`common/rewrite.py`); a long thin photo was enlarged without limit (a 100 x 20,000 image took 19.5 s, 20 x 200,000 crashed OpenCV);
+  each table cell had its own 60 s OCR limit. Now: linear patterns, transcripts up to 200 KB, pages up to 15:1, 120 s per page
+  and 600 s per PDF.
+- **GitHub's Python check failed** (152 passed, 1 failed): the two-page table import returned 6 of 8 questions there and all 8 here.
+  Not reproduced on this laptop; same library versions and Tesseract language files of the same package.
+- While looking, two ways to lose a question silently were found and fixed: a missed rule joined "Part - B" to the question below it,
+  and two-word questions such as "Define osmosis." were skipped. A row that reads as nearly nothing is read again at another size.
+  The test now prints every question it got. Whether this fixes GitHub's run is only known after the next push.

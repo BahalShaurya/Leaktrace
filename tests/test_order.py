@@ -3,6 +3,7 @@ import csv
 import io
 import json
 from pathlib import Path
+import time
 import zipfile
 
 import cv2
@@ -12,7 +13,7 @@ import pymupdf
 import pytest
 
 from api import auth, layers, main
-from common import order
+from common import order, rewrite
 from common.keys import derive_key
 from common.rewrite import Exam
 
@@ -155,3 +156,11 @@ def test_three_layers_share_the_same_budget():
     assert r["accept"] and r["channel"] == "wording+order" and r["p_best"] == pytest.approx(3e-5)
     assert all(v["threshold"] == pytest.approx(.001 / 3) for v in r["evidence"].values())
     assert not layers.decide(None, dict(ok), ["a", "b"], .001, dict(ok, best_centre="b"))["accept"]
+
+
+def test_hostile_text_is_matched_in_linear_time():
+    exam = Exam(json.loads(Path("data/mock_papers/layered.json").read_text("utf8")))
+    for text in ("[" * 200_000, "\n" * 200_000, "." * 200_000, "[ " * 100_000, "1 \n" * 60_000):
+        started = time.perf_counter()
+        rewrite.numbers(text), exam.find(text)
+        assert time.perf_counter() - started < 5, text[:4]

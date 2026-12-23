@@ -8,6 +8,7 @@ import difflib
 import io
 import math
 import re
+import time
 import zipfile
 from xml.etree import ElementTree
 
@@ -21,7 +22,8 @@ MAX_OCR_PAGES = 20      # scanned pages sent through OCR
 MAX_DOCX_XML = 20 << 20  # bytes of word/document.xml after unzipping
 MAX_PAGE_PIXELS = 12_000_000  # one rendered scan page; A4 at 300 dpi is 8.7 million
 MAX_LINES = 5000        # text lines in one paper
-OCR_SECONDS = 60        # Tesseract time limit per page
+OCR_SECONDS, OCR_TOTAL = 120, 600  # Tesseract time limits: one page with all its table cells, and a whole PDF
+MAX_ASPECT = 15         # longest side / shortest side of a page; a long thin strip would blow up when rescaled
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
@@ -32,14 +34,19 @@ PAGE_NUMBER = re.compile(r"^\s*(?:page\s*)?\d{1,3}\s*(?:/|of)\s*\d{1,3}\s*$|^\s*
 HEADING = re.compile(r"^\s*(?:(?:general\s+)?instructions?|notes?)\s*:?\s*$|^\s*(?:सामान्य\s+)?निर्देश\s*:?\s*$", re.I)
 
 
-def tesseract(image, lang, psm, extra=""):
+def tesseract(image, lang, psm, until, extra=""):
+    """until: time.monotonic() at which this page has to be finished."""
     import pytesseract
+    slow = "Reading this page took too long. Use a smaller, clearer scan."
+    left = until - time.monotonic()
+    if left <= 0:  # pytesseract would take 0 as "no limit"
+        raise ValueError(slow)
     image = cv2.copyMakeBorder(image, 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255)  # Tesseract reads cut-out cells better with a margin
     try:
         return pytesseract.image_to_string(image, lang="hin+eng" if lang == "hi" else "eng",
-                                           config=f"--psm {psm} {extra}", timeout=OCR_SECONDS)
+                                           config=f"--psm {psm} {extra}", timeout=left)
     except RuntimeError as exc:  # pytesseract reports its timeout this way
-        raise ValueError("Reading this page took too long. Use a smaller, clearer scan.") from exc
+        raise ValueError(slow) from exc
 
 
 def centres(mask):
@@ -51,6 +58,8 @@ def centres(mask):
 def prepare(gray):
     """Phone photos and scans -> upright ink mask (white on black) plus its horizontal and vertical rules."""
     h, w = gray.shape
+    if max(h, w) > MAX_ASPECT * min(h, w):
+        raise ValueError("This page is too long and narrow to read. Upload one page per photo.")
     if w < 2000:  # small photos: Tesseract wants text about 30 px tall
         f = min(2200 / w, (MAX_PAGE_PIXELS / (h * w)) ** .5)
         gray = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
@@ -82,7 +91,7 @@ def heading(text):
     return "title" if near[0][0].startswith("question") else "section"
 
 
-def table_lines(clean, hor, ver, lang, done=0):
+def table_lines(clean, hor, ver, lang, until, done=0):
     """A paper printed as a table (No. | Question | Marks ...): one question per row between ruled lines.
 
     done is the number of table questions on earlier pages: numbering continues, and the rows need no new heading.
@@ -94,14 +103,19 @@ def table_lines(clean, hor, ver, lang, done=0):
     if len(ys) < 4:
         return None
     vertical = cv2.dilate(ver, np.ones((1, 7), np.uint8)) > 0
-    header, questions, rows = tesseract(clean[:ys[0]], lang, 4).splitlines(), [], []
+    header, questions, rows = tesseract(clean[:ys[0]], lang, 4, until).splitlines(), [], []
     for y0, y1 in zip(ys, ys[1:]):
         if y1 - y0 < 25:
             continue
         xs = [0, *centres(vertical[y0:y1].mean(0) > .5), w]
         cells = [(a, b) for a, b in zip(xs, xs[1:]) if b - a > 20]
         a, b = max(cells, key=lambda c: c[1] - c[0])
-        rows.append((y0, y1, cells, b, row_text(clean[y0 + 4:y1 - 4, a + 6:b - 6], lang)))
+        cell = clean[y0 + 4:y1 - 4, a + 6:b - 6]
+        text = row_text(cell, lang, until)
+        if count_words(text) < 3 and (cell < 128).any():      # nearly nothing read from a row with ink: try another size
+            again = row_text(cv2.resize(cell, None, fx=.7, fy=.7, interpolation=cv2.INTER_AREA), lang, until)
+            text = again if count_words(again) >= 3 else text
+        rows.append((y0, y1, cells, b, text))
     # The questions follow the column-title row or, on the first page, a "Part A" row.
     begin = next((i for i, r in enumerate(rows) if heading(r[4]) == "title" or (not done and heading(r[4]))), None)
     if begin is None and not done:
@@ -109,23 +123,33 @@ def table_lines(clean, hor, ver, lang, done=0):
     count = sections = 0
     for i, (y0, y1, cells, b, text) in enumerate(rows):
         if begin is not None and i < begin:  # rows of a header table (date, course title ...) keep all their cells
-            header.append(row_text(clean[y0 + 4:y1 - 4, 6:w - 6], lang))
+            header.append(row_text(clean[y0 + 4:y1 - 4, 6:w - 6], lang, until))
             continue
         if heading(text):
             if heading(text) == "section":      # keep it for split(), repairing a misread "Pant - A"
                 letter = re.search(r"\b([A-E]|[IVX]{1,4}|\d)\W*$", text)
                 sections += 1
-                questions.append(text if SECTION.fullmatch(text) else f"Part {letter.group(1) if letter else 'ABCDEFGH'[min(sections, 8) - 1]}")
-            continue
-        if len(re.findall(r"[^\W\d_]{2,}", text)) < 3:
+                joined = re.match(r"\W*\w+\W*([A-E]|[IVX]{1,4}|\d)\b\W*(?=\w)", text)      # a missed rule leaves "Part - B Describe ..." in one row
+                if joined and count_words(text[joined.end():]) >= 3:
+                    questions.append(f"Part {joined.group(1)}")
+                    text = text[joined.end():]
+                else:
+                    questions.append(text if SECTION.fullmatch(text) else f"Part {letter.group(1) if letter else 'ABCDEFGH'[min(sections, 8) - 1]}")
+                    continue
+            else:
+                continue
+        words = count_words(text)
+        if not words:
             continue
         right = [c for c in cells if c[0] >= b]  # the marks column follows the question column; marks sit on its first line
         marks = None
         if right:  # black and white; read normally first ("2 L1" from a merged Marks | BT cell gives 2), then digits only
             top = cv2.threshold(clean[y0 + 4:min(y1 - 4, y0 + 80), right[0][0] + 8:right[0][1] - 8], 0, 255,
                                 cv2.THRESH_BINARY | cv2.THRESH_OTSU)[1]
-            marks = (re.match(r"\W*(\d{1,3})\b", tesseract(top, lang, 7))
-                     or re.match(r"\W*(\d{1,3})\b", tesseract(top, lang, 7, "-c tessedit_char_whitelist=0123456789")))
+            marks = (re.match(r"\W*(\d{1,3})\b", tesseract(top, lang, 7, until))
+                     or re.match(r"\W*(\d{1,3})\b", tesseract(top, lang, 7, until, "-c tessedit_char_whitelist=0123456789")))
+        if words < 3 and not marks:      # "OR" and stray cells; "Define osmosis." has marks beside it
+            continue
         text = re.sub(r"^\(?\d{1,3}[.)]?\s+(?=\w)", "", text)
         count += 1
         questions.append(f"Q{done + count}. {text}" + (f" [{marks.group(1)}]" if marks and f"[{marks.group(1)}]" not in text else ""))
@@ -145,17 +169,22 @@ def table_lines(clean, hor, ver, lang, done=0):
     return header + questions
 
 
-def row_text(cell, lang):
-    return re.sub(r"\s+", " ", tesseract(cell, lang, 6)).strip(" |_—-–~")
+def count_words(text):
+    return len(re.findall(r"[^\W\d_]{2,}", text))
 
 
-def ocr(image, lang, done=0):
+def row_text(cell, lang, until):
+    return re.sub(r"\s+", " ", tesseract(cell, lang, 6, until)).strip(" |_—-–~")
+
+
+def ocr(image, lang, done=0, until=math.inf):
     """-> (text lines, number of questions read from a table)"""
+    until = min(until, time.monotonic() + OCR_SECONDS)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
     flat, ink, hor, ver = prepare(gray)
     clean = np.where(cv2.dilate(hor | ver, np.ones((3, 3), np.uint8)) > 0, 255, flat).astype(np.uint8)  # even grey page, rules erased
-    table = table_lines(clean, hor, ver, lang, done)
-    return (table, sum(bool(re.match(r"Q\d+\. ", x)) for x in table)) if table else (tesseract(clean, lang, 4).splitlines(), 0)
+    table = table_lines(clean, hor, ver, lang, until, done)
+    return (table, sum(bool(re.match(r"Q\d+\. ", x)) for x in table)) if table else (tesseract(clean, lang, 4, until).splitlines(), 0)
 
 
 def pdf_lines(raw, lang):
@@ -168,7 +197,7 @@ def pdf_lines(raw, lang):
             return lines, False
         if doc.page_count > MAX_OCR_PAGES:
             raise ValueError(f"A scanned PDF can have at most {MAX_OCR_PAGES} pages.")
-        lines, done = [], 0
+        lines, done, until = [], 0, time.monotonic() + OCR_TOTAL
         for page in doc:  # scanned: no text layer
             # 300 dpi, lowered for large pages; a page that would need under 100 dpi to fit
             # the pixel budget is refused, so no crafted page size can exhaust memory.
@@ -179,7 +208,7 @@ def pdf_lines(raw, lang):
             if dpi < 100:
                 raise ValueError("This PDF has a page too large to read. Scan it at A4 or A3 size.")
             pix = page.get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72), colorspace=pymupdf.csGRAY)
-            more, found = ocr(np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width), lang, done)
+            more, found = ocr(np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width), lang, done, until)
             lines, done = lines + more, done + found
         return lines, True
 

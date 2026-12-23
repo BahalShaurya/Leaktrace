@@ -38,6 +38,7 @@ ALPHA = float(os.environ.get("LEAKTRACE_ALPHA", DEFAULT_ALPHA))      # fixed by 
 if not 0 < ALPHA <= 0.01: raise RuntimeError("LEAKTRACE_ALPHA must be above 0 and at most 0.01")
 MB = 2 ** 20
 MAX_PAPER, MAX_CENTRES, MAX_PHOTO, MAX_BODY, MAX_PIXELS = 2 * MB, 1 * MB, 25 * MB, 80 * MB, 64_000_000
+MAX_TRANSCRIPT = 200_000     # bytes of leaked text compared with the exam; a 40-question paper is under 10,000
 MAX_PHOTOS = 10
 MAX_CACHED_DECODERS = 4
 JOBS: dict[str, dict] = {}
@@ -393,7 +394,7 @@ def decode(photo: list[UploadFile] | None = File(None), case_id: str = Form(...)
     if not photo and not texts: raise HTTPException(400, "Provide photos or a transcript.")
     if len(photo) > MAX_PHOTOS or len(texts) > MAX_PHOTOS:
         raise HTTPException(400, f"At most {MAX_PHOTOS} photos and {MAX_PHOTOS} text fragments.")
-    if sum(len(t.encode()) for t in texts) > MAX_PAPER:
+    if sum(len(t.encode()) for t in texts) > MAX_TRANSCRIPT:
         raise HTTPException(413, "Transcript too large.")
     d = case_dir(case_id)
     meta = load_json(f"{d}/meta.json")

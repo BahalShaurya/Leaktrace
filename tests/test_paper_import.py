@@ -7,6 +7,7 @@ import zipfile
 import cv2
 import numpy as np
 import pymupdf
+import pytest
 from fastapi.testclient import TestClient
 
 from api import auth, main
@@ -143,13 +144,34 @@ def test_question_tables_are_read_row_by_row():
     assert [q[-3:] for q in draft["questions"]] == [q[-3:] for q in QUESTIONS], draft["questions"]  # marks kept as [n]
 
 
+def test_no_table_row_is_lost_silently(monkeypatch):
+    """A missed rule joins "Part - B" to its first question, a row can read as nothing at first, and a question can be two words."""
+    from common import paper_import
+    page = np.full((900, 1200), 255, np.uint8)
+    rules = np.zeros_like(page)
+    walls = np.zeros_like(page)
+    for y in range(100, 801, 100):
+        rules[y:y + 3, 50:1150] = 255
+    walls[100:800, 1000:1003] = 255
+    page[140:150, 200:300] = page[240:250, 200:300] = page[340:350, 200:300] = page[440:450, 200:300] = page[540:550, 200:300] = page[640:650, 200:300] = 0
+    cells = iter(["Questions", "Questions", "Part - A Explain how rain forms.", "", "Name three metals here.", "Define osmosis.", "Define osmosis.", "OR", "OR",
+                  "Part - B Describe one simple machine.", ""])
+    monkeypatch.setattr(paper_import, "row_text", lambda *_: next(cells))
+    monkeypatch.setattr(paper_import, "tesseract", lambda image, lang, psm, *_: "" if psm == 4 else marks())
+    column = iter(["2", "2", "3", "", "", "5"])
+    marks = lambda: next(column)
+    lines = paper_import.table_lines(page, rules, walls, "en", float("inf"))
+    assert lines == ["Part A", "Q1. Explain how rain forms. [2]", "Q2. Name three metals here. [2]", "Q3. Define osmosis. [3]",
+                     "Part B", "Q4. Describe one simple machine. [5]"], lines
+
+
 def test_question_tables_continue_on_the_next_page():
     with pymupdf.open() as doc:
         for shot in (table_photo(), table_photo(page_two=True)):
             doc.new_page(width=620, height=842).insert_image(pymupdf.Rect(0, 0, 620, 842), stream=shot)
         draft = extract("cie.pdf", doc.tobytes(), "en", read)
     expected = QUESTIONS + [q + " [5]" for q in MORE]
-    assert draft["title"] == TITLE and len(draft["questions"]) == len(expected), draft
+    assert draft["title"] == TITLE and len(draft["questions"]) == len(expected), "\n".join(["", draft["title"], *draft["questions"]])
     assert all(close(a, b) for a, b in zip(draft["questions"], expected)), draft["questions"]
 
 
@@ -185,7 +207,7 @@ def test_crafted_files_cannot_exhaust_the_server(monkeypatch):
         extract("evil.docx", out.getvalue(), "en", read)
     # A large scanned page renders within the pixel budget; a giant one is refused.
     sizes = []
-    monkeypatch.setattr(paper_import, "ocr", lambda image, lang, done: sizes.append(image.size) or (["Title", "1. One question here."], 0))
+    monkeypatch.setattr(paper_import, "ocr", lambda image, lang, done, until: sizes.append(image.size) or (["Title", "1. One question here."], 0))
     def blank_pdf(points):
         with pymupdf.open() as doc:
             doc.new_page(width=points, height=points)
@@ -196,3 +218,23 @@ def test_crafted_files_cannot_exhaust_the_server(monkeypatch):
         extract("huge.pdf", blank_pdf(14400), "en", read)  # 200 x 200 inches, the PDF maximum
     with pytest.raises(ValueError):
         paper_import.split(["line"] * (paper_import.MAX_LINES + 2))
+
+
+def test_slow_pages_share_one_time_limit(monkeypatch):
+    import pytesseract
+    from common import paper_import
+    page = np.full((1600, 1200), 255, np.uint8)
+    for y in range(100, 1500, 60):
+        cv2.line(page, (50, y), (1150, y), 0, 3)
+    limits, clock = [], [0.]
+    def slow(*_, timeout, **__):
+        limits.append(timeout); clock[0] += 25
+        return "Explain three words here"
+    monkeypatch.setattr(pytesseract, "image_to_string", slow)
+    monkeypatch.setattr(paper_import.time, "monotonic", lambda: clock[0])
+    with pytest.raises(ValueError, match="too long"):
+        paper_import.ocr(page, "en")
+    assert len(limits) == 5 and limits[-1] == paper_import.OCR_SECONDS - 100       # a table has more cells than that
+    for shape in ((20000, 100), (100, 20000)):
+        with pytest.raises(ValueError, match="narrow"):
+            paper_import.ocr(np.full(shape, 255, np.uint8), "en")

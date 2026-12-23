@@ -38,11 +38,11 @@ def stem(word):
 
 def content(text):
     """Meaning-bearing word stems in reading order. Marks such as [5] and question numbers carry no meaning."""
-    return [stem(w) for w in tokens(re.sub(r"\[[^\]]*\]", " ", text)) if w not in STOP and len(w) > 1]
+    return [stem(w) for w in tokens(re.sub(r"\[[^\[\]]*\]", " ", text)) if w not in STOP and len(w) > 1]
 
 
 def numbers(text):
-    text = re.sub(r"\[[^\]]*\](?:\s*(?:Q\s*)?\d{1,3}\s*[.)])?|(?m:^\s*(?:Q\s*)?\d{1,3}\s*[.):])", " ", text)
+    text = re.sub(r"\[[^\[\]]*\](?:\s*(?:Q\s*)?\d{1,3}\s*[.)])?|(?m:^[^\S\n]*(?:Q\s*)?\d{1,3}\s*[.):])", " ", text)
     return {str(NUMBER.get(w, w)) for w in re.findall(r"\d+(?:[.,/]\d+)*|[a-z]+", text.lower()) if w[0].isdigit() or w in NUMBER}
 
 
@@ -111,7 +111,7 @@ class Exam:
         """-> (matched rows in the order the text presents them, questions seen in two separate places)"""
         raw, parts = self.segments(text)
         # Where a sentence or a mark such as [5] ends. "7." at the start of a line is a number, not an end.
-        ends = [i + 1 for i, w in enumerate(raw) if w[:1] == "[" or (re.search(r"[.?!।\]]\W*$", w) and not re.fullmatch(r"\W*(?:Q\W*)?\d{1,3}\W+", w, re.I))]
+        ends = [i + 1 for i, w in enumerate(raw) if w[:1] == "[" or (re.search(r"[.?!।\]]\W*$", w[-40:]) and not re.fullmatch(r"\W*(?:Q\W*)?\d{1,3}\W+", w, re.I))]
         # Show whole sentences around the words a stretch shares with its question, without reaching into the next one.
         core = []
         for q, a, b in parts:
