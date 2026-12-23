@@ -1,0 +1,17 @@
+fewest questions in order needed: 10
+retyped word for word          {'correct': 200}  questions read 40-40, mean 40.0  {'wording+order': 200}
+all 40 rewritten               {'correct': 200}  questions read 35-38, mean 36.9  {'order': 200}
+random 24 rewritten            {'correct': 197, 'withheld': 3}  questions read 20-24, mean 22.2  {'order': 197, '-': 3}
+random 16 rewritten            {'correct': 197, 'withheld': 3}  questions read 12-16, mean 14.6  {'order': 197, '-': 3}
+random 12 rewritten            {'correct': 196, 'withheld': 4}  questions read 10-12, mean 11.2  {'order': 196, '-': 4}
+random 10 rewritten            {'correct': 179, 'withheld': 21}  questions read 9-11, mean 10.1  {'order': 179, '-': 21}
+random 8 rewritten             {'withheld': 200}  questions read 7-9, mean 8.2  {'-': 200}
+20 terse notes                 {'correct': 200}  questions read 20-20, mean 20.0  {'order': 200}
+two neighbours swapped         {'withheld': 167, 'correct': 33}  questions read 35-38, mean 36.9  {'-': 167, 'order': 33}
+rearranged at random           {'withheld': 200}  questions read 35-38, mean 36.9  {'-': 200}
+half from each of two copies   {'withheld': 200}  questions read 35-38, mean 36.9  {'-': 200}
+original order                 {'withheld': 200}  questions read 36-36, mean 36.0  {'-': 200}
+copy of an unlisted centre     {'withheld': 200}  questions read 35-38, mean 36.9  {'-': 200}
+innocent orders of 6 questions: 48616 of 200000 fit a listed centre (0.24308), bound 0.27778
+innocent orders of 7 questions: 7880 of 200000 fit a listed centre (0.03940), bound 0.03968
+innocent orders of 8 questions: 985 of 200000 fit a listed centre (0.00492), bound 0.00496

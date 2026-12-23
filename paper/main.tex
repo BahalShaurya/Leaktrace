@@ -63,26 +63,25 @@ ramaa@rvce.edu.in}
 \maketitle
 
 \begin{abstract}
-Leaked examination papers force costly re-tests and undermine trust in public
-assessment, yet a leaked copy is usually a cropped phone photo or a
-retyped transcript without its serial number or QR code. We present LeakTrace, a locally run system that gives every
+Leaked examination papers force costly re-tests, yet a leaked copy is usually a cropped phone photo or a
+retyped transcript without its serial number or QR code. LeakTrace is a locally run system that gives every
 examination centre a uniquely keyed copy of the same paper and later names the
-centre whose copy leaked. Two independent channels carry the key: sub-point
-word-gap and line shifts that survive photography, and reviewed choices between
-equivalent question wordings that survive retyping. Each decision uses an exact family-wise
+centre whose copy leaked. Three channels carry the key: sub-point
+word-gap and line shifts that survive photography, reviewed choices between
+equivalent question wordings that survive retyping, and a question order that
+survives complete rewriting. Each decision uses a family-wise
 false-match bound, abstains when evidence is short or conflicting,
-screens for copies mixed from several centres, and checks a proposed lead
-against the archived issued page. In a physical-channel simulation with 200
+and checks a proposed lead against the archived issued page. In simulation with 200
 centres, full-page photos were attributed in 319 of 320 trials with no wrong
-centre named; crops of four or more text lines from phone-quality photos were
-attributed in 30 of 30 trials; and false matches occurred at 0.79 per thousand
-checks against an allowed rate of one per thousand over 99,425 checks. The wording
-channel attributed verbatim, reflowed and shuffled transcripts in 200 of 200
-trials each and withheld ten-question extracts and half-and-half mixtures. In the
-sparsest mixtures, the main source was still named without a warning in 10 of 100
-trials. On 30 quiz pages rebuilt from real handwritten words, automatic
-transcription named no wrong centre but also never the right one, so handwritten
-leaks still require a reviewed transcript. No printed or photographed papers were
+centre named, and crops of four or more text lines from phone-quality photos
+in 30 of 30. False matches occurred at 0.79 per thousand
+checks against an allowed rate of one per thousand. Transcripts with every question
+rewritten were attributed in 200 of 200 trials, and those with 12 of the 40 questions in
+196 of 200; rearranged and spliced transcripts were withheld. In the sparsest mixtures of two
+copies, the main source was named without a warning in 10 of 100
+trials. On quiz pages rebuilt from real handwritten words, conventional
+recognisers traced no page, while a local vision-language model traced 10 of 10
+with no wrong centre. No printed or photographed papers were
 tested; a match identifies a copy, not a person.
 \end{abstract}
 
@@ -105,19 +104,21 @@ recompressed it.
 LeakTrace hides a centre's identity in the paper itself. The idea of shifting
 lines and words to mark documents is old \cite{brassil1995,low1995}; our
 contribution is a complete, statistically disciplined system built around
-it and extended to the two ways papers actually leak: photographs and
-transcripts. Specifically, we contribute:
+it and extended to the ways papers actually leak: photographs, transcripts and
+rewritten questions. Specifically, we contribute:
 \begin{enumerate}
 \item a justification-preserving keyed spacing channel with a non-blind decoder
 whose false-match probability is computed exactly rather than estimated;
 \item a keyed wording channel that encodes centre bits in human-reviewed
 choices between equivalent phrasings, with automatic edit generation for
 English and Hindi;
+\item a keyed question-order channel, with a content matcher that recognises rewritten
+questions, so that a centre can be named when no original sentence is left;
 \item safeguards against over-attribution: channel fusion with a split error
 budget, abstention rules, a mixed-copy screen, and a re-render check
 against the archived issued page;
-\item an evaluation of more than 7,000 simulated trials, plus a test of the transcript path on pages rebuilt from real handwritten words, reported with its negative
-result; and
+\item an evaluation of more than 9,000 simulated trials, plus a test of the transcript path on pages rebuilt from real handwritten words, reported with its negative
+results; and
 \item a free, locally executed application with role-based accounts, a
 hash-chained audit log and a desktop client.
 \end{enumerate}
@@ -145,7 +146,8 @@ our codes are short (tens of bits per leaked fragment), so we instead detect and
 withhold mixtures.
 
 \emph{Handwriting recognition.} Leaked papers are sometimes copied by hand. We
-use PP-OCR detection \cite{du2020} with TrOCR recognition \cite{li2023} and
+use PP-OCR detection \cite{du2020} with TrOCR recognition \cite{li2023}, compare them
+with a compact vision-language model \cite{qwen2026}, and
 evaluate on the GNHK in-the-wild handwriting dataset \cite{lee2021}.
 
 \section{Threat Model and Goals}
@@ -153,10 +155,10 @@ An examining authority holds the unmarked master paper, a secret key $k$ and a
 list of $N$ centres. Each centre receives one marked copy. The adversary
 leaks material from one copy as (i) one or more phone photos, possibly cropped,
 rotated, blurred, compressed, forwarded, photocopied or screenshotted, or
-(ii) a transcript, typed or handwritten, possibly reformatted, reordered or
-partial. Several insiders may combine copies. Out of scope are leaks of the
+(ii) a transcript, typed or handwritten, possibly reformatted, reordered,
+rewritten or partial. Several insiders may combine copies. Out of scope are leaks of the
 digital master before printing, identification of an individual, and an
-adversary who rewrites every question.
+adversary who both rewrites and rearranges the questions.
 
 The goals are: \emph{soundness}, i.e., an innocent centre is named with
 probability at most a server-fixed $\alpha$ (default $10^{-3}$);
@@ -174,11 +176,11 @@ paper never leaves the authority's machine.
   arr/.style={-{Stealth[length=1.6mm]}, semithick}]
 \node[box] (paper) {Question\\paper};
 \node[key, right=of paper] (key) {HMAC($k$,\\centre)};
-\node[box, right=of key] (emb) {Spacing\\+ wording\\embedding};
+\node[box, right=of key] (emb) {Spacing,\\wording,\\order};
 \node[box, right=of emb] (pdf) {Image-only\\PDF per\\centre};
 \node[box, below=9mm of paper] (leak) {Leaked photo\\or transcript};
 \node[box, right=of leak] (ocr) {OCR /\\handwriting\\+ review};
-\node[box, right=of ocr] (dec) {Spacing\\score + word\\votes};
+\node[box, right=of ocr] (dec) {Spacing\\score, votes,\\order};
 \node[box, right=of dec] (safe) {Fusion and\\safeguards};
 \node[draw, dashed, rounded corners, fit=(paper)(pdf), inner sep=1.6mm, label={[font=\scriptsize]above:Prepare copies}] {};
 \node[draw, dashed, rounded corners, fit=(leak)(safe), inner sep=1.6mm, label={[font=\scriptsize]below:Trace a leak: centre with $p$-value, or abstain}] {};
@@ -244,15 +246,44 @@ counts once. For $m$ agreements among $n$ observed choices,
 \begin{equation}
 p=\min\Bigl(1,\; N\sum_{i=m}^{n}\binom{n}{i}2^{-n}\Bigr).
 \end{equation}
-A lead additionally needs a minimum number of choices (19 for 200 centres),
+A lead additionally needs a minimum number of choices (19 for 200 centres when two
+channels are in use),
 at least two choices of each value, and a margin of three votes over the runner-up.
 If even one observed choice disagrees with the best centre, the result is withheld
 and the question is flagged for review, because a transcription error and a
 substituted question look the same.
 
+\subsection{Question-Order Channel}
+Rewriting destroys wording as well, but usually leaves the questions in the order
+of the source. Each centre therefore receives the questions of every section in its own
+order, sorted by an HMAC of the question index under a centre-specific seed. No two centres
+share an order and none receives the master's. Questions never leave their section,
+and the preparer receives each centre's answer order for marking.
+
+A leaked text is matched to the master by content. Common words are discarded, the rest are
+stemmed and weighted by how few questions contain them, and dynamic programming divides
+the running text among the questions without relying on numbering or punctuation. The matcher
+never sees the key. Less certain matches are used only when the clear ones are
+too few, and that choice depends on their number, not on any centre.
+
+If $k_g$ questions of section $g$ are read, an unrelated centre's order is an
+independent uniform shuffle and agrees with probability $\prod_g 1/k_g!$, so
+\begin{equation}
+p=\min\Bigl(1,\;N\big/\textstyle\prod_g k_g!\Bigr).
+\end{equation}
+A centre is named only if $p$ is below the channel's share of $\alpha$ and it is the only
+centre whose order fits every question read. For 200 centres this takes ten
+questions of one section. Short sections limit capacity: two sections of
+five questions have $5!\cdot5!=14{,}400$ orders, enough for seven centres with two channels
+and four with three, and larger lists are refused at preparation.
+
+Because reordering changes the page layout, a photo is decoded against at most 12 candidate
+layouts, ranked by which questions are printed next to each other. Each spacing $p$ is
+still multiplied by the full $N$, so this selection cannot raise the false-match rate.
+
 \subsection{Fusion and Safeguards}
-In layered cases each channel receives $\alpha/2$, and the reported value is
-twice the smaller passing $p$. If the channels name different centres, the
+In layered cases the channels in use share $\alpha$ equally ($\alpha/3$ with all three), and the
+reported value is the smallest passing $p$ times the number of channels. If the channels name different centres, the
 system abstains. A mixture screen tests whether a pair or triple of codes could
 jointly explain all observed choices; it runs only when the unrelated-code
 coverage bound $2\binom{N}{k}(1-2^{-k})^n$ is at most 0.05, and it can only veto,
@@ -264,9 +295,11 @@ is blocked.
 \subsection{Handwritten Copies}
 For handwritten leaks, text lines are detected with a PP-OCRv5 detector
 \cite{du2020} and read by TrOCR \cite{li2023} in batches with key--value
-caching, or by a bundled lightweight recogniser when TrOCR is absent. Lines
-with low mean token probability are flagged. The operator must review the
-transcript, and only the reviewed text enters the wording channel; handwriting
+caching, or by a bundled lightweight recogniser when TrOCR is absent. Optionally, a 4-bit
+Qwen3.5-4B vision-language model \cite{qwen2026} reads the whole page on the
+processor. Lines
+with low token probability are flagged. The operator must review the
+transcript, and only the reviewed text enters the wording and order channels; handwriting
 carries no printed spacing.
 
 \subsection{Implementation}
@@ -288,7 +321,10 @@ stated, $N=200$ centres and $\alpha=10^{-3}$. Experiments used fixed seeds and a
 key different from the development key; intervals are Wilson 95\% intervals
 \cite{wilson1927}. The full-page, ablation, language and attack trials used an earlier decoder that
 estimated the tail from wrong keys; decoding the 320 full-page photos again with
-the exact tail attributed all 320. Handwriting readers were measured on the 172
+the exact tail attributed all 320. The rewriting trials used one set of 40 rewritten questions, 20
+terse notes and 40 same-topic questions from no exam, written for this project alongside
+the matcher and not by independent writers; each trial drew a new key and centre.
+Handwriting readers were measured on the 172
 test photos of GNHK \cite{lee2021}. No physical printing, real phone photos or human participants were used in the tracing trials.
 
 \section{Results}
@@ -413,6 +449,54 @@ earlier rule that accepted 90\% agreement named the dominant centre alone in 38/
 trials. Withholding on any disagreement reduced this to 10/100, and in all ten the
 substituted questions had identical wording, leaving no evidence of the swap.
 
+\subsection{Question-Order Channel}
+\emph{Matching.} Given one at a time, 37 of 40 rewritten questions were matched to the right
+original, three were missed and none was mismatched; all 20 terse notes were matched. In 50 running
+texts of 12 rewrites, all 600 questions were found with six wrong extras. Five
+of 40 same-topic questions from no exam also resembled one, so
+similarity is shown to the investigator but never counts towards a centre.
+
+\emph{Tracing.} Table~\ref{tab:order} gives end-to-end trials with 200 centres and all three
+channels configured. Rewriting left no usable wording evidence, and
+order alone named the source in every full transcript. A text of 12 questions
+nearly always sufficed; eight are too few by design. Withheld extracts had too few
+readable questions or a wrong extra that broke the order. Swapping two
+neighbouring questions withheld the result unless one of them was
+unread or uncertain, in which case the true source was named. Of 200,000 random orders of eight questions,
+0.49\% fitted some listed centre, against a bound of 0.50\%.
+
+\begin{table}[t]
+\caption{Question-order channel on rewritten transcripts (200 trials per row, 200 centres)}
+\label{tab:order}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Transcript & Mean read & Correct & Withheld & Wrong\\
+\midrule
+All 40 questions rewritten & 36.9 & 200 & 0 & 0\\
+Random 24 rewritten & 22.2 & 197 & 3 & 0\\
+Random 16 rewritten & 14.6 & 197 & 3 & 0\\
+Random 12 rewritten & 11.2 & 196 & 4 & 0\\
+Random 10 rewritten & 10.1 & 179 & 21 & 0\\
+Random 8 rewritten & 8.2 & 0 & 200 & 0\\
+Terse notes on 20 questions & 20.0 & 200 & 0 & 0\\
+Two neighbours swapped & 36.9 & 33 & 167 & 0\\
+Rearranged at random & 36.9 & -- & 200 & 0\\
+Half from each of two centres & 36.9 & -- & 200 & 0\\
+Master's order & 36.0 & -- & 200 & 0\\
+Centre outside the issued set & 36.9 & -- & 200 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Photos.} Each shuffled copy has its own layout, so photos of shuffled and unshuffled copies
+with spacing marks were compared, 20 per setting. From eight lines to a full page, both were attributed
+in 60/60 trials with ten centres and 60/60 with 200. At four lines, shuffled copies reached
+19/20 with ten centres and 17/20 with 200, against 18/20 and 19/20 unshuffled. No wrong
+centre was named, but the samples are small.
+
 \subsection{Handwritten Transcripts}
 Computer handwriting fonts with rotation and compression traced 30/30 pages,
 which overstates real performance. Table~\ref{tab:hand} reports
@@ -420,11 +504,19 @@ reading accuracy on real handwriting photos and tracing on rebuilt pages. TrOCR 
 17 of 172 pages. Lacking photos of handwritten exam copies, we rebuilt quiz pages from
 real handwritten GNHK word crops (30 pages, three writer mixes, ten centres;
 four words absent from GNHK were drawn in a font). Raw OCR traced none of them and
-named no wrong centre: the abstention rules held, but a reviewed transcript is
+named no wrong centre: the abstention rules held, but a reviewed transcript was
 required. A paper-guided reader that scores known question versions with
 TrOCR, instead of reading freely, recovered mid-sentence choices reliably (72
 correct, 0 wrong) but question-initial choices only at chance, so it traced 0/10
 pages while falsely tracing 0/10 unrelated real pages.
+
+The vision-language model changed this result. On 58 GNHK photos the full-precision model recovered
+92.2\% of words against 59.7\% for TrOCR on the same photos, and the 4-bit version
+93.5\% on a subset of 19. On ten further rebuilt quiz pages, where TrOCR
+traced 0/10, it traced 10/10 without guidance or correction and named
+no wrong centre; the unissued original and a mixture of two copies were withheld. It needs one
+to two minutes a page on a laptop processor. It can replace a word with a plausible one (``buildings'' became
+``bridges''), and GNHK is public, so the model may have seen it in training.
 
 \begin{table}[t]
 \caption{Handwriting readers on real GNHK photos and rebuilt quiz pages}
@@ -471,12 +563,19 @@ a determined forger.
 
 \emph{Wording.} The edit rules are conservative but cannot certify equal
 difficulty; human review remains essential. A paper with few questions may offer
-fewer choices than the minimum, which leaves only the spacing channel. Full rewrites, translations and very
-short extracts defeat both channels, and sparse substitutions with identical
+fewer choices than the minimum, which leaves spacing and question order. Sparse substitutions with identical
 wording cannot be detected.
 
-\emph{Handwriting.} On real handwriting, automatic reading is not yet sufficient
-for attribution. The investigator must correct the transcript.
+\emph{Question order.} Rearranging the questions removes this mark, and leaking fewer
+than about ten questions leaves too little of it. Translations, and rewrites that
+share no content words with the original, are not matched. The rewrites were not
+independent of the matcher, so other people's wording may score lower. Questions
+that refer to each other must stay unshuffled, scripts must be marked with
+each centre's answer order, and any effect of order on candidates was not studied.
+
+\emph{Handwriting.} The rebuilt pages hold short, predictable sentences in many hands. A full
+paper copied by one person was not tested, and the investigator must still check the
+transcript.
 
 \emph{Evidence and ethics.} A match identifies which printed copy leaked, not
 who leaked it. The interface always shows the chance-match probability and a
@@ -485,13 +584,13 @@ were used.
 
 \section{Conclusion}
 LeakTrace shows that a printed examination paper can carry a centre's identity
-in two complementary channels, one surviving photography and one surviving
-retyping, with decisions whose false-match rate is bounded exactly and
+in three complementary channels, surviving photography, retyping and
+rewriting respectively, with decisions whose false-match rate is bounded and
 calibrated in simulation. The system withholds a result when evidence is short or conflicting, although a
 sparse mixture with identical wording can go unnoticed. Future work is a blinded physical study with
-real printers, phones and unmarked controls; a human visibility study; wording
-choices placed mid-sentence, where handwriting is read reliably; faster
-paper-guided reading; and Hindi handwriting.
+real printers, phones and unmarked controls; a human visibility study; rewrites
+by independent writers; shuffled answer options for short papers; complete
+handwritten copies; and Hindi handwriting.
 
 \begin{thebibliography}{99}
 
@@ -550,6 +649,10 @@ arXiv:2009.09941, 2020.
 M.~Li \textit{et al.}, ``TrOCR: Transformer-based optical character
 recognition with pre-trained models,'' in \textit{Proc. AAAI Conf. Artif.
 Intell.}, vol.~37, no.~11, 2023, pp.~13094--13102.
+
+\bibitem{qwen2026}
+Qwen Team, ``Qwen3.5: Towards native multimodal agents,'' Feb. 2026.
+[Online]. Available: https://qwen.ai/blog?id=qwen3.5
 
 \bibitem{lee2021}
 A.~W.~C. Lee, J.~Chung, and M.~Lee, ``GNHK: A dataset for English handwriting

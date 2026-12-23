@@ -599,3 +599,15 @@ pictures; the owner chose Typesetter's Proof with the answer on top, then asked 
   The desktop self-test also checks that the chosen look is saved.
 - Checks: 156 Python tests in three groups, both browser tests, desktop self-test. Mock data only.
 - Committed and pushed to `upgrade/handwriting-followups` (pull request 2) on the owner's request.
+
+## 23 December 2026 · Merge, and the IEEE paper updated (Claude)
+
+- Pull request 2 merged into main (`92b78cb`) at the owner's request. GitHub's tests on main passed.
+- The owner then asked for the postponed paper update. New branch `paper/question-order`.
+- **E25** (`eval/e25_order.py`): nobody had measured rewritten paper in, centre out. All 40 questions rewritten: 200/200; 12 of 40: 196/200;
+  8 of 40 withheld by design; no wrong centre in 2,600 trials. **E23** repeated with 20 photos per setting instead of 5.
+- Paper: question-order channel, content matching, Table III, photos of shuffled copies, the Qwen3.5 reader (E24), new limits,
+  Figure 1 labels, one reference (citation text from the model's own page). Claims that were no longer true were corrected: "full
+  rewrites defeat both channels", "out of scope: an adversary who rewrites every question", handwriting never traced.
+- The rewrites were not written independently of the matcher; the paper says so. Mock data and simulated photos only.
+- Committed and pushed on `paper/question-order` at the owner's request; no pull request yet.

@@ -1,0 +1,8 @@
+10 centres, 4 lines: same order {'correct': 18, 'withheld': 2} 1 s | shuffled {'correct': 19, 'withheld': 1} 3 s
+10 centres, 8 lines: same order {'correct': 20} 1 s | shuffled {'correct': 20} 2 s
+10 centres, 14 lines: same order {'correct': 20} 2 s | shuffled {'correct': 20} 3 s
+10 centres, full page: same order {'correct': 20} 4 s | shuffled {'correct': 20} 5 s
+200 centres, 4 lines: same order {'correct': 19, 'withheld': 1} 2 s | shuffled {'correct': 17, 'withheld': 3} 20 s
+200 centres, 8 lines: same order {'correct': 20} 3 s | shuffled {'correct': 20} 4 s
+200 centres, 14 lines: same order {'correct': 20} 4 s | shuffled {'correct': 20} 6 s
+200 centres, full page: same order {'correct': 20} 8 s | shuffled {'correct': 20} 10 s

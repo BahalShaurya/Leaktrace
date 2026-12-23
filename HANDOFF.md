@@ -41,9 +41,9 @@ Keep exam similarity separate from centre attribution and exam validity.
   (the teammate's merge of all the layered, paper-import, TrOCR and desktop
   work). This branch includes the E19 baseline and E20 guided reader.
   The separate IEEE paper commit is 4935a32. Local paper exports are excluded.
-- **Pull request [#2](https://github.com/BahalShaurya/Leaktrace/pull/2)**
-  into main was open when the owner requested the E19 and E20 push.
-  The request covers this branch only. Leave merging to the owner or teammate.
+- **Pull request [#2](https://github.com/BahalShaurya/Leaktrace/pull/2) is merged** into main (`92b78cb`,
+  23 December, at the owner's request). Main holds everything on this branch. Start new work on a new
+  branch from `origin/main`.
 - **Closed / obsolete:** pull request #1 and the branches
   `upgrade/secure-layered`, `upgrade/secure-layered-pr`,
   `upgrade/layered-watermarks`. Do not continue on them.
@@ -64,7 +64,7 @@ Keep exam similarity separate from centre attribution and exam validity.
   `meta["order"]` holds the sections. Prepare copies shuffles by default; the API default is off. Importer,
   .txt and JSON papers keep Part A / Part B. This also fixed Part A questions landing in the instructions.
   Handwriting: `read_oriented(mode="unclear")` re-reads unclear lines with TrOCR, `blurred()` warns about
-  focus. The IEEE paper does not describe question order yet.
+  focus.
 - **Quick fixes (Claude, 22 Dec):**
   - IEEE paper corrected: the wording rule is full agreement, not 90%
     (Table II: three choices reversed is 0/200 correct on current code);
@@ -271,18 +271,16 @@ the whole laptop shut off. No page was scored and the cause is not proven.
 photos; 10/10 E20 quiz collages traced, 0 wrong. Not shown: a full exam copied by one real person. It can swap
 plausible words, so keep the review step. Details: end of the [work log](docs/WORKLOG.md).
 
-**IEEE paper, postponed by the owner on 22 Dec 2026 (wait for their go-ahead)** · Add question
-order as the third mark, and rewritten-question matching, to `paper/main.tex`.
-Sources: `docs/REWRITTEN_COPIES.md`, E21 and E23. State the limits: 10 questions
-in 5 + 5 parts allow 7 centres, or 4 with automatic wording on; rearranging
-removes the mark; the rewrites were written by one author. Then rebuild the PDFs.
+**IEEE paper, updated on 23 Dec 2026 at the owner's request (branch `paper/question-order`, committed and pushed; not merged into main)** ·
+`paper/main.tex` now describes question order as the third mark, tracing of rewritten papers (E25) and the
+Qwen3.5 reader (E24). It is 6 pages, was 5. Same look. Rebuild with `C:\Users\abiji\Tools\tectonic\tectonic.exe main.tex`
+in `paper/`, then copy `main.pdf` to `LeakTrace_IEEE_paper_final.pdf`.
 
 **Next** · Photo beside each uncertain handwritten line, then option order for
 multiple-choice questions. Status of every idea: top of the
 [roadmap](docs/HANDWRITING_ROADMAP.md).
 
-1. **Merge pull request #2** (owner or teammate).
-   **Short papers get almost no wording marks:** the 10-question POME paper
+1. **Short papers get almost no wording marks:** the 10-question POME paper
    yields 1 automatic choice where 3 centres need 13, so only spacing
    and question order protect it (question order was added on 22 Dec).
 2. **Four code details main kept from the teammate's merge** (listed in
@@ -314,7 +312,7 @@ multiple-choice questions. Status of every idea: top of the
 ## Ready-to-paste prompt
 
 > Continue LeakTrace in D:\gpt doing stuff\Leaktrace on branch
-> upgrade/handwriting-followups (pull request #2 into main). Read HANDOFF.md
+> main (pull request #2 is merged; start a new branch from origin/main). Read HANDOFF.md
 > first, then docs/PAPER_GUIDED_OCR.md and the end of docs/WORKLOG.md. Run `git status` and
 > `git log -3 --oneline` before editing. Synthetic data only, everything
 > local and free, keep HANDOFF.md and WORKLOG.md updated, and do not commit

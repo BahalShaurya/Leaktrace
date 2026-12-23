@@ -1,10 +1,11 @@
 """E23: photos of shuffled copies against photos of ordinary copies, for small and large lists of centres.
 
-    python -m eval.e23_shuffle          Simulated phone photos of the English mock paper, spacing marks, with and without question order.
+    python -m eval.e23_shuffle [seeds]  Simulated phone photos of the English mock paper, spacing marks, with and without question order.
 """
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 import json
+import sys
 import time
 
 import numpy as np
@@ -43,9 +44,10 @@ def trial(job):
 
 
 if __name__ == "__main__":
-    jobs = [(s, n, v, seed) for n in (10, 200) for v in (4, 8, 14, 0) for s in (False, True) for seed in range(5)]
+    seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+    jobs = [(s, n, v, seed) for n in (10, 200) for v in (4, 8, 14, 0) for s in (False, True) for seed in range(seeds)]
     out, took = defaultdict(lambda: defaultdict(int)), defaultdict(list)
-    with ProcessPoolExecutor(16) as pool:
+    with ProcessPoolExecutor(8) as pool:
         for s, n, v, result, t in pool.map(trial, jobs):
             out[n, v, s][result] += 1; took[n, v, s].append(t)
     for n in (10, 200):
